@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pandora VLM · Video streams</title>
+  <link rel="icon" type="image/svg+xml" href="/static/pandora-mark.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <h1 id="page-title">VLM</h1>
+    <nav class="tabs" aria-label="Demo mode">
+      <button type="button" class="tab" id="tab-periodic" aria-current="page">Periodic (1–4 streams)</button>
+      <button type="button" class="tab" id="tab-yolo">YOLO Trigger (1–4 streams)</button>
+    </nav>
+    <div class="brand">
+      <img class="logo" src="/static/logo.png" alt="APLUX">
+      <span class="divider"></span>
+      <img class="mark" src="/static/pandora-mark.svg" alt="">
+      <span class="name">Pandora</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Single-row top control bar -->
+    <section class="pane control-card" aria-label="Controls">
+      <div class="control-top">
+        <div class="conn-wrap">
+          <span id="indicator" class="dot"></span>
+          <strong id="connection">Connecting</strong>
+          <span id="status" class="status-text" role="status" aria-live="polite">Loading…</span>
+        </div>
+        <div class="control-actions">
+          <label class="ctrl-select">Window <select id="window-sec"></select></label>
+          <label class="ctrl-check" id="sync-wrap" title="Buffers compressed H.264 (~1-2 MB/stream) with concurrency-scaled delay so subtitles align with playback">
+            <input id="sync-delay" type="checkbox" checked>
+            <span>Sync subtitles <strong id="delay-preview">—</strong></span>
+          </label>
+          <label class="ctrl-slider" id="yolo-score-wrap" hidden>
+            Person ≥ <input id="yolo-score" type="range" min="0.15" max="0.85" step="0.05" value="0.45"><span id="yolo-score-value">0.45</span>
+          </label>
+          <button id="start" class="button primary" disabled>Start <span aria-hidden="true">▶</span></button>
+          <button id="stop" class="button secondary" hidden>Stop</button>
+        </div>
+      </div>
+      <div class="control-video" id="video-bar">
+        <span class="video-tag" id="video-mode-tag">Video Preprocessing</span>
+        <div class="video-controls" id="video-controls"></div>
+        <span class="video-est" id="video-est">—</span>
+      </div>
+    </section>
+
+    <!-- Compact HD RTSP Output Bar: Overview (8 Mbps composed grid) + Dynamic Zoom (6 Mbps 1080p) -->
+    <section class="pane outputs-bar" aria-label="RTSP outputs">
+      <div id="outputs" class="outputs">
+        <div class="output-card" id="card-overview">
+          <div class="output-head"><strong id="lbl-overview">Overview</strong><span id="o-overview">All streams in one HD grid</span><span class="output-tag">8 Mbps · H.264</span></div>
+          <div class="url-row"><code id="url-overview">—</code><button type="button" class="text-button copy" data-target="url-overview">Copy</button></div>
+          <div class="output-stats" id="s-overview">Start a session to open in VLC or ffplay.</div>
+        </div>
+        <div class="output-card" id="card-zoom">
+          <div class="output-head"><strong>Zoom</strong><span id="o-zoom">Click Zoom on any stream below</span><span class="output-tag">6 Mbps · 1080p</span></div>
+          <div class="url-row"><code id="url-zoom">—</code><button type="button" class="text-button copy" data-target="url-zoom">Copy</button></div>
+          <div class="output-stats" id="s-zoom">Start a session to open in VLC or ffplay.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Unified stream cards (Input + per-card EN/ZH Prompt + Zoom select + Scrollable Live Transcript) -->
+    <section class="streams-section" aria-label="Video streams">
+      <div class="section-bar">
+        <div class="section-left">
+          <strong id="section-title">Streams (2 / 4)</strong>
+          <span id="section-note" class="section-note">Each stream has its own EN/ZH prompt; click Zoom on any card to focus it on /zoom</span>
+        </div>
+        <div class="section-actions">
+          <span id="yolo-pill" class="yolo-pill" hidden>YOLOv5s · w8a8</span>
+          <button id="add-stream" class="button secondary compact">+ Add stream</button>
+          <button id="preset-1" class="text-button">1 stream</button>
+          <button id="preset-2" class="text-button">2 streams</button>
+          <button id="preset-4" class="text-button">4 streams</button>
+        </div>
+      </div>
+
+      <div id="yolo-banner" class="yolo-banner" hidden></div>
+
+      <div class="cards-wrap">
+        <div id="loading" class="loading" role="status" aria-live="polite" hidden>
+          <span class="loading-ring" aria-hidden="true"></span>
+          <strong id="loading-title">Initializing</strong>
+          <span id="loading-note">Loading models onto the NPU…</span>
+        </div>
+        <div id="stream-cards" class="stream-cards"></div>
+      </div>
+    </section>
+
+    <!-- Compact bottom device telemetry strip -->
+    <section class="pane device-card" aria-label="Device telemetry">
+      <div class="kpi-row">
+        <div><span>STREAMS</span><strong id="m-streams">—</strong></div>
+        <div><span>DECODED FPS</span><strong id="m-decoded">—</strong></div>
+        <div><span>AVG TTFT</span><strong id="m-ttft">—</strong></div>
+        <div><span>DECODE</span><strong id="m-tok">—</strong></div>
+        <div><span id="m-mode-label">SYNC DELAY</span><strong id="m-mode-val">—</strong></div>
+        <div><span>SUMMARIES</span><strong id="m-summaries">—</strong></div>
+        <div class="kpi-clients"><span>RTSP PLAYERS</span><strong id="m-clients">0</strong></div>
+      </div>
+      <div class="charts-row">
+        <div class="mini-chart">
+          <div class="mini-head"><span>CPU</span><strong id="cpu">—</strong></div>
+          <canvas id="cpu-chart" width="420" height="52" aria-label="CPU load"></canvas>
+          <div id="cores" class="cores" aria-label="Per-core CPU"></div>
+        </div>
+        <div class="mini-chart">
+          <div class="mini-head"><span>MEMORY</span><strong id="mem">—</strong></div>
+          <canvas id="mem-chart" width="420" height="52" aria-label="Memory use"></canvas>
+          <div id="mem-note" class="mem-note">Worker RSS appears while running.</div>
+        </div>
+      </div>
+    </section>
+
+    <details class="pipeline">
+      <summary>Pipeline running on the device</summary>
+      <pre id="pipeline">Start a session to inspect the active GStreamer pipeline.</pre>
+    </details>
+
+    <footer>
+      VLC: Media → Open Network Stream, paste <code>/overview</code> or <code>/zoom</code>. Command line: <code>ffplay -rtsp_transport tcp &lt;rtsp-url&gt;</code>. Players can join and leave at any time.
+    </footer>
+  </main>
+</div>
+</body>
+</html>

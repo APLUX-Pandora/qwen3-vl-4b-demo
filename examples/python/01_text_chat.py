@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Streaming text chat with Qwen3-VL-4B."""
+import argparse
+import os
+
+from pandora_qwen3_vl import LanguageModel
+
+MODEL_DIR = os.environ.get("QWEN3_VL_MODEL_DIR", "models")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Streaming text chat with Qwen3-VL-4B")
+    parser.add_argument("--async-init", action="store_true", help="Enable async model initialization")
+    args = parser.parse_args()
+
+    with LanguageModel.from_pretrained(MODEL_DIR, async_init=args.async_init) as model:
+        messages = [
+            {"role": "user", "content": "What is the capital of France? Answer in one short sentence."}
+        ]
+        with model.generate_stream(messages, max_new_tokens=64, do_sample=False) as stream:
+            for update in stream:
+                if update.delta:
+                    print(update.delta, end="", flush=True)
+            print()
+            print("finish_reason:", stream.result.finish_reason)
+
+
+if __name__ == "__main__":
+    main()

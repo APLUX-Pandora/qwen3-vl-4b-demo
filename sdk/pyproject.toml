@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pandora-qwen3-vl"
+version = "1.0.0"
+description = "Pandora Qwen3-VL-4B multimodal Python SDK"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "pandora-runtime>=1.2.0,<2",
+    "numpy>=1.24",
+]

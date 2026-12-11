@@ -1,0 +1,26 @@
+Qwen3-VL-4B — component licensing
+
+THIRD-PARTY NOTICES
+
+APLUX-owned SDK native library (`sdk/lib/libqwen3_vl.so`) is distributed under the Pandora Model & SDK License Agreement (see LICENSES/Pandora-Model-SDK.zh-CN.txt and LICENSES/Pandora-Model-SDK.en.txt).
+
+The GStreamer VLM inference plugin (`gstreamer/plugins/libgstpandoraqwen3vl.so`), the shared GStreamer overlay plugin (`gstreamer/plugins/libgstpandoraoverlay.so`), and the `gstreamer/basics/` helper scripts are derived from `pandora-gstreamer` and distributed under Apache-2.0 (see LICENSES/Apache-2.0.txt).
+
+The shared Pandora Runtime (`pandora-runtime`) and OpenAI server package (`pandora-openai`) are distributed under Apache-2.0 (see LICENSES/Apache-2.0.txt).
+
+nlohmann JSON, Copyright (c) Niels Lohmann. MIT license; complete text in LICENSES/nlohmann-json-MIT.txt.
+
+OpenSSL 3 crypto is statically linked in `libqwen3_vl.so`. Its applicable license and notices are in LICENSES/OpenSSL.txt.
+
+Qualcomm QNN / Genie runtime components are distributed under their respective vendor terms (see `sdk/lib/qnn248/LICENSE.pdf` and `sdk/lib/qnn248/QNN_NOTICE.txt`).
+
+The tokenizer statically linked in `libqwen3_vl.so` is built from Hugging Face `tokenizers` (Rust crate `tokenizers`, Apache-2.0 — see LICENSES/Apache-2.0.txt) together with its open-source dependencies (`serde`, `serde_json`, `rayon`, and `memmap2` under Apache-2.0 / MIT; `openai-harmony` under Apache-2.0; and `onig` / Oniguruma under MIT / BSD-2-Clause).
+
+Bundled sample media assets (created and supplied by APLUX Pandora Demo Team, distributed under Apache-2.0 — see LICENSES/Apache-2.0.txt):
+- `samples/videos/home_security_nvr.mp4` — Author: APLUX Pandora Demo Team; Source: APLUX Pandora internal demonstration footage; License: Apache-2.0 (LICENSES/Apache-2.0.txt).
+- `samples/videos/retail_store_nvr.mp4` — Author: APLUX Pandora Demo Team; Source: APLUX Pandora internal demonstration footage; License: Apache-2.0 (LICENSES/Apache-2.0.txt).
+- `samples/videos/store_aisle.mp4` — Author: APLUX Pandora Demo Team; Source: APLUX Pandora internal demonstration footage; License: Apache-2.0 (LICENSES/Apache-2.0.txt).
+- `samples/videos/person_intermittent.mp4` — Author: APLUX Pandora Demo Team; Source: APLUX Pandora internal demonstration footage; License: Apache-2.0 (LICENSES/Apache-2.0.txt).
+- `samples/images/sample_frame.png` — Author: APLUX Pandora Demo Team; Source: Frame extracted from `samples/videos/home_security_nvr.mp4`; License: Apache-2.0 (LICENSES/Apache-2.0.txt).
+
+Upstream Qwen3-VL-4B model weights are distributed separately under Apache-2.0.

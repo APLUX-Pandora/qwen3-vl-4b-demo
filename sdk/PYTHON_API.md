@@ -1,0 +1,97 @@
+# Python API
+
+`pandora_qwen3_vl` — Multimodal text, image, and video generation on Qualcomm HTP (8192-token Multi-CL context, 5-bucket aspect-ratio ViT, 3-layer DeepStack, and multi-concurrency) with native video preprocessing.
+
+## Quick start
+
+```python
+from pandora_qwen3_vl import LanguageModel
+
+with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=False) as model:
+    messages = [{"role": "user", "content": "What is the capital of France?"}]
+    result = model.generate(messages, max_new_tokens=64, do_sample=False)
+    print(result.text)
+```
+
+## API overview
+
+```python
+LanguageModel.from_pretrained(
+    model_dir,
+    *,
+    runtime=None,
+    max_concurrency=1,
+    async_init=False,
+    video_decode_workers=None,
+)
+```
+
+- `LanguageModel.from_pretrained(...)`: Loads the model with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
+- `model.generate(messages, ...)` / `model.generate_stream(messages, ...)`: Synchronous and streaming text/image/video generation.
+- `model.inspect_video(path) -> dict`: Fast container probe (`<20 ms`, no pixel decode) returning `format`, `codec`, `width`, `height`, `fps`, `duration_s`, `frame_count`, `has_audio`, `size_bytes`, `keyframes`.
+- `model.preprocess_video(path, *, video_options=None, include_frames=False) -> VideoPreprocessResult`: Native video planning and decoding without running ViT/LM, returning `frame_indices`, `frame_timestamps_s`, `frame_count`, `visual_units`, `estimated_video_tokens`, `statistics`, and (when `include_frames=True`) RGB8 `numpy.ndarray` frames sized to the matched aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`).
+- `model.count_tokens(messages, *, video_options=None, past_key_values=None, max_new_tokens=None) -> dict`: Computes exact `input_tokens`, `video_frames`, `video_tokens`, and `fits` without decoding pixels.
+
+## Parameters
+
+### Generation parameters
+
+Follows universal Pandora LM defaults: greedy (`do_sample=False`), `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `seed=42`, unlimited output length (`max_new_tokens=None`). Supports `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`.
+
+### System prompt
+
+- **Default**: `""` (empty string; exposed via `model.capabilities["default_system_prompt"]`). When no `system` message is supplied on the first turn, the prompt starts directly with the user turn.
+- **Customization**: A leading `{"role": "system", "content": "..."}` (or `"developer"`) message is only accepted on the first turn of a conversation; leading/trailing whitespace is trimmed and template control tokens (e.g. `<|im_start|>`, `<|im_end|>`) are rejected with `InputError`.
+
+### Video input & `video_options`
+
+```python
+messages = [
+    {
+        "role": "user",
+        "content": [
+            {"type": "video", "video": "samples/videos/home_security_nvr.mp4"},
+            {"type": "text", "text": "Describe the main activity in this video."},
+        ],
+    }
+]
+result = model.generate(messages)
+```
+
+Supported containers: `.mp4`, `.mov` (up to 256 MiB, 1 video per message). Qwen3-VL-4B automatically selects the closest aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`) and packs every 2 sampled frames into 1 `T=2` ViT unit (`180`–`196` visual tokens + 3 DeepStack tensors).
+
+Pass `video_options` to `generate()`, `generate_stream()`, `count_tokens()`, or `preprocess_video()` (or override per-item via `{"type": "video", "video": path, "video_options": {...}}`):
+
+| Key | Type | Default (`cl8192`) | Valid range / rule |
+| --- | --- | --- | --- |
+| `mode` | `str \| None` | `"frames"` | Only `"frames"` is supported; other values (e.g. `"codec"`) raise `UnsupportedFeatureError`. |
+| `sampling` | `str \| None` | `"fps"` | `"fps"`, `"uniform"`, or `"keyframes"`. |
+| `fps` | `float \| None` | `1.0` | `(0, 30]`. Cannot be combined explicitly with `sampling="uniform"` (`InputError`). |
+| `max_frames` | `int \| None` | `16` | `2..64`. 16 frames = 8 ViT calls = `1440`–`1568` tokens (leaving `>6500` tokens in `cl8192`). Odd counts are aligned to `T=2`. |
+| `min_frames` | `int \| None` | `2` | `2..max_frames`. Guarantees at least 2 frames for short clips. |
+| `start_s` | `float \| None` | `None` (`0.0`) | `>= 0` and `< duration_s`. Slice start time in seconds. |
+| `end_s` | `float \| None` | `None` (end) | `> start_s`. Slice end time in seconds. |
+
+Parameters belonging to Mage-VL Codec mode (`target_canvases`, `group_size`, `images_per_group`) raise `UnsupportedFeatureError`. Every call is stateless with respect to `video_options`.
+
+## Results and cleanup
+
+`generate()` returns a `GenerationResult` with `.text`, `.thinking`, `.audio`, `.finish_reason`, and `.statistics` (including `lm_ttft_ms`, `prefill_ms`, `decode_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `video_preprocess_ms`, `vision_host_ms`, `vision_ms`, `context_tokens`, `generated_tokens`, and `total_native_request_ms`).
+
+### Errors
+
+`InputError` reports invalid message structures, media paths, or out-of-range `video_options`. `UnsupportedFeatureError` reports unsupported capabilities or incompatible options. `BusyError`, `ClosedError`, and `InferenceError` report slot contention, closed handles, and backend failures.
+
+### Lifecycle
+
+Always release models and caches with context managers (`with LanguageModel.from_pretrained(...) as model:`) or `.close()`. Models and caches are process-local and must not be reused across `fork()`.
+
+## Advanced
+
+### Multi-turn KV cache (`DynamicCache`)
+
+- `cache.query()`: Returns `turns`, `system_tokens`, `turn_tokens`, `logical_history_tokens`, `context_capacity`, `context_usable_tokens`, `remaining_tokens`, `valid`.
+- `cache.reset()`: Clears the KV cache immediately (and recovers `valid=False` caches) without affecting other concurrent slots.
+- `cache.save(dir_path)` / `DynamicCache.load(dir_path, model)`: Persists and restores KV state + metadata atomically to disk (works under both `max_concurrency=1` and `max_concurrency >= 2`).
+
+See also: [Video Preprocessing Options (`VIDEO_OPTIONS.md`)](../docs/VIDEO_OPTIONS.md) and [Runtime API](RUNTIME_API.md).
