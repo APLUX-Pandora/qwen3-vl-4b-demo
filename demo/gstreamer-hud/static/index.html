@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Qwen3-VL-4B · GStreamer Live HUD Dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/logo.png" alt="AidLux" class="logo" />
+      <span class="sep"></span>
+      <span class="title">Qwen3-VL-4B · Live HUD RTSP</span>
+      <span id="hw-badge" class="pill soft">Detecting SoC...</span>
+    </div>
+    <div class="controls">
+      <div class="seg-toggle" title="Switch HUD language live">
+        <button id="lang-en" class="seg-btn active" data-lang="en">EN</button>
+        <button id="lang-zh" class="seg-btn" data-lang="zh">中文</button>
+      </div>
+      <span id="state-pill" class="pill idle">IDLE</span>
+      <button id="btn-start" class="btn primary">Start 4-Stream HUD</button>
+      <button id="btn-stop" class="btn danger" disabled>Stop</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card rtsp-card">
+      <div>
+        <div class="eyebrow">1920×1080 @ 25 FPS HARDWARE-COMPOSITED RTSP DASHBOARD (ZERO BROWSER VIDEO)</div>
+        <div class="rtsp-row">
+          <code id="rtsp-url" class="code-lg">rtsp://...:8554/overview</code>
+          <button id="btn-copy-rtsp" class="btn sm">Copy RTSP</button>
+          <button id="btn-copy-ffplay" class="btn sm">Copy ffplay</button>
+        </div>
+        <div class="hint" id="rtsp-hint">Open the RTSP URL in VLC or ffplay to view the 1–4 stream grid with live subtitles, per-stream tok/s &amp; TTFT, CPU core bars, and memory sparklines.</div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><span class="k-lbl">Overview Frames</span><strong id="k-frames">0</strong></div>
+        <div class="kpi"><span class="k-lbl">Segments / Drop</span><strong id="k-comp">0 / 0</strong></div>
+        <div class="kpi"><span class="k-lbl">CPU Load</span><strong id="k-cpu">0%</strong></div>
+        <div class="kpi"><span class="k-lbl">Memory</span><strong id="k-mem">--</strong></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>Session Settings</h2>
+          <span class="muted">Default: 4 streams · 10 s TDMA Stagger · Sync Delay ON</span>
+        </div>
+        <div class="form-row">
+          <label>Streams
+            <select id="sel-streams">
+              <option value="1">1 Stream</option>
+              <option value="2">2 Streams</option>
+              <option value="3">3 Streams</option>
+              <option value="4" selected>4 Streams (Default)</option>
+            </select>
+          </label>
+          <label>Mode
+            <select id="sel-mode">
+              <option value="periodic" selected>Periodic (TDMA Stagger)</option>
+              <option value="external">External / Manual Trigger</option>
+            </select>
+          </label>
+          <label>Window (s)
+            <select id="sel-window">
+              <option value="5">5 s</option>
+              <option value="8">8 s</option>
+              <option value="10" selected>10 s</option>
+            </select>
+          </label>
+          <label>Sample FPS
+            <select id="sel-sample-fps">
+              <option value="0.25">0.25 fps</option>
+              <option value="0.5" selected>0.5 fps (Default)</option>
+              <option value="1.0">1.0 fps</option>
+              <option value="2.0">2.0 fps</option>
+            </select>
+          </label>
+          <label>Max Frames
+            <select id="sel-max-frames">
+              <option value="4">4 frames</option>
+              <option value="6" selected>6 frames (Default)</option>
+              <option value="8">8 frames</option>
+              <option value="12">12 frames</option>
+              <option value="16">16 frames</option>
+            </select>
+          </label>
+          <label class="chk">
+            <input id="chk-sync" type="checkbox" checked />
+            <span>Sync Delay (frame-exact subtitles)</span>
+          </label>
+        </div>
+        <div id="error-banner" class="error-banner hidden"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Per-Stream Inputs &amp; Live Prompts</h2>
+          <span class="muted">Prompts update live without restarting RTSP</span>
+        </div>
+        <div id="streams-list" class="streams-list"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Live Segment Output</h2>
+        <span class="muted">Real-time VLM summaries with finish_ttft_ms &amp; decode tok/s</span>
+      </div>
+      <div id="live-grid" class="live-grid"></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

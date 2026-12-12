@@ -44,18 +44,37 @@ MODEL=models bash gstreamer/examples/01_quick_start.sh
 | [`examples/03_dynamic_prompt_trigger.py`](examples/03_dynamic_prompt_trigger.py) | Live prompt switching (`set-stream-prompt` + per-trigger JSON override) without pipeline restart |
 | [`examples/04_read_results.py`](examples/04_read_results.py) | Reading `pandora-vlm-delta` streaming tokens and `pandora-vlm-result` JSON stats from `GstBus` |
 | [`examples/05_yolo_trigger_vlm/`](examples/05_yolo_trigger_vlm/README.md) | Single-process `YOLO -> VLM` pipeline powered by the process-wide QNN Broker (`pandorayolov5` + `pandoraqwen3vl` + `pandoraoverlay`, zero `shmsink`/IPC) |
+| [`examples/06_multi_stream_hud_rtsp.py`](examples/06_multi_stream_hud_rtsp.py) | Standalone 1–4 stream (default 4, default `en`, switchable `zh`) hardware-composited `1920×1080 @ 25 fps` NVR dashboard over RTSP (`rtsp://<board-ip>:8554/overview`) with live subtitles, per-stream tok/s & TTFT, dynamic N-core CPU bars, memory sparklines, and optional lossless `--record out.mp4` |
+
+### Running Example 06 (Multi-Stream Live HUD RTSP)
+
+```bash
+source gstreamer/setup_env.sh
+# Default: 4 bundled NVR clips, English HUD, TDMA staggered Sync Delay, 1920x1080@25fps RTSP
+python3 gstreamer/examples/06_multi_stream_hud_rtsp.py
+
+# Or 2 streams with Chinese HUD + direct lossless MP4 recording:
+python3 gstreamer/examples/06_multi_stream_hud_rtsp.py --streams 2 --lang zh --record demo_hud.mp4
+
+# Open on your PC:
+#   vlc rtsp://<board-ip>:8554/overview
+#   ffplay -rtsp_transport tcp rtsp://<board-ip>:8554/overview
+```
 
 ## API Reference
 
 See [`PLUGIN_API.md`](PLUGIN_API.md) for the complete property table, action signals, Unix Socket protocol, and Bus messages.
 
-## Web Demo (`demo/gstreamer/`)
+## Web Demos (`demo/gstreamer/` & `demo/gstreamer-hud/`)
 
-For an interactive browser control panel (no browser video rendering — serves subtitled `/overview` and `/zoom` RTSP streams for VLC/ffplay, with live prompt editing, manual/periodic trigger toggle, and segment history timeline):
-
-```bash
-bash demo/gstreamer/run.sh --model models --port 8081 --rtsp-port 8554
-```
+- **Bare Subtitled RTSP Control Panel (`demo/gstreamer/`)**: Serves subtitled `/overview` and `/zoom` RTSP streams for VLC/ffplay with live prompt editing, manual/periodic/YOLO trigger, and segment history:
+  ```bash
+  bash demo/gstreamer/run.sh --model models --port 8081 --rtsp-port 8554
+  ```
+- **Live HUD Dashboard Web Demo (`demo/gstreamer-hud/`)**: Independent Web control panel (default 4 streams, live `EN / 中文` switch) that hardware-composites video + subtitles + real-time performance telemetry HUD directly into `rtsp://<board-ip>:8554/overview`:
+  ```bash
+  bash demo/gstreamer-hud/run.sh --model models --port 8082 --rtsp-port 8554
+  ```
 
 ## Sample Videos (`samples/videos/`)
 

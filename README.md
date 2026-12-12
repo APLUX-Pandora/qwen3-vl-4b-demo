@@ -41,7 +41,7 @@ hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "targets/qcs8
 
 ## 3. Run the Web Demo
 
-Two complementary Web Demos are included (see [demo/README.md](demo/README.md)):
+Three complementary Web Demos are included (see [demo/README.md](demo/README.md)):
 
 1. **OpenAI API & Chat Web UI** (offline text, image, and uploaded video Q&A with `VIDEO_OPTIONS` controls):
    ```bash
@@ -50,6 +50,10 @@ Two complementary Web Demos are included (see [demo/README.md](demo/README.md)):
 2. **GStreamer Streaming VLM Web Demo** (real-time 1–4 stream NV12 video understanding with TDMA staggered Sync Delay, live prompt switching, and subtitled RTSP output for VLC / ffplay):
    ```bash
    bash demo/gstreamer/run.sh --model models --port 8081 --rtsp-port 8554
+   ```
+3. **GStreamer Live HUD Dashboard Web Demo** (independent 1–4 stream dashboard with real-time per-stream FPS / tok/s / TTFT, dynamic CPU bars, and memory sparklines hardware-composited directly into `1920×1080 @ 25 fps` RTSP):
+   ```bash
+   bash demo/gstreamer-hud/run.sh --model models --port 8082 --rtsp-port 8554
    ```
 
 ## 4. Python Usage
