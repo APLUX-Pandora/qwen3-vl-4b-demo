@@ -9,7 +9,16 @@ from pandora_qwen3_vl import LanguageModel
 
 with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=False) as model:
     messages = [{"role": "user", "content": "What is the capital of France?"}]
-    result = model.generate(messages, max_new_tokens=64, do_sample=False)
+    result = model.generate(
+        messages,
+        max_new_tokens=64,
+        do_sample=True,
+        temperature=1.0,
+        top_p=1.0,
+        top_k=40,
+        repetition_penalty=1.0,
+        presence_penalty=2.0,
+    )
     print(result.text)
 ```
 
@@ -36,7 +45,15 @@ LanguageModel.from_pretrained(
 
 ### Generation parameters
 
-Follows universal Pandora LM defaults: greedy (`do_sample=False`), `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `seed=42`, unlimited output length (`max_new_tokens=None`). Supports `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`.
+- **SDK defaults (when omitted or `None`)**: Universal Pandora LM greedy defaults — `do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, `frequency_penalty=0.0`, `seed=42`, unlimited output length (`max_new_tokens=None`).
+- **Supported parameters**: `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`.
+- **Official Qwen3-VL-4B recommended sampling** (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`): Pass the matching profile explicitly for best generation quality and repetition avoidance (OpenAI Web UI automatically switches between VL and Text-only presets per session modality; bundled examples pass VL for image/video and Text-only for text-only sessions; GStreamer plugin/demos default to VL):
+
+| Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |
+| --- | --- | --- | --- | --- | --- | --- |
+| SDK default (omitted) | `False` (greedy) | `1.0` | `1.0` | `0` | `1.0` | `0.0` |
+| Vision-Language (VL, Demo default) | `True` | `0.7` | `0.8` | `20` | `1.0` | `1.5` |
+| Text-only | `True` | `1.0` | `1.0` | `40` | `1.0` | `2.0` |
 
 ### System prompt
 

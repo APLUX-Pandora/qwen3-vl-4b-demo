@@ -75,6 +75,17 @@ Runnable: [05_multi_turn.py](examples/python/05_multi_turn.py) runs a multi-turn
 Open the printed `https://<device-ip>:7860/?token=…` address on your computer and accept the certificate warning once.
 The Web UI supports text, image, and video Q&A with built-in examples covering all three modalities and offline Markdown rendering.
 `--max-tokens N` sets the longest reply on the page (`--max-tokens 0` is unlimited, the default).
+By default, the Web UI automatically switches between the official Qwen3-VL-4B Vision-Language (VL) preset (`temperature=0.7`, `top_p=0.8`, `top_k=20`, `repetition_penalty=1.0`, `presence_penalty=1.5`) and Text-only preset (`temperature=1.0`, `top_p=1.0`, `top_k=40`, `repetition_penalty=1.0`, `presence_penalty=2.0`) based on whether the active session or input includes images/video (New Chat and Reset Context return to Text-only; manual edits are preserved).
+
+## Sampling defaults & recommended parameters
+
+Direct HTTP API requests that omit sampling fields use the universal Pandora LM greedy defaults (`do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, unlimited output length). For recommended generation quality and repetition avoidance, pass the official Qwen3-VL-4B sampling parameters explicitly (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`; for `/v1/chat/completions` and `/v1/responses`, pass `top_k` and `repetition_penalty` in the JSON body / `extra_body`):
+
+| Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |
+| --- | --- | --- | --- | --- | --- | --- |
+| HTTP API default (omitted) | `False` (greedy) | `1.0` | `1.0` | `0` | `1.0` | `0.0` |
+| Official recommended — Vision-Language (VL, Web UI & examples default) | `True` | `0.7` | `0.8` | `20` | `1.0` | `1.5` |
+| Official recommended — Text-only | `True` | `1.0` | `1.0` | `40` | `1.0` | `2.0` |
 
 ## Call it from another machine
 

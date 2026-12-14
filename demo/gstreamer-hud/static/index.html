@@ -34,7 +34,7 @@
           <button id="btn-copy-rtsp" class="btn sm">Copy RTSP</button>
           <button id="btn-copy-ffplay" class="btn sm">Copy ffplay</button>
         </div>
-        <div class="hint" id="rtsp-hint">Open the RTSP URL in VLC or ffplay to view the 1–4 stream grid with live subtitles, per-stream tok/s &amp; TTFT, CPU core bars, and memory sparklines.</div>
+        <div class="hint" id="rtsp-hint">Open the RTSP URL in VLC or ffplay to view the 1–8 stream grid with live subtitles, per-stream tok/s &amp; TTFT, CPU core bars, and memory sparklines.</div>
       </div>
       <div class="kpis">
         <div class="kpi"><span class="k-lbl">Overview Frames</span><strong id="k-frames">0</strong></div>
@@ -57,6 +57,10 @@
               <option value="2">2 Streams</option>
               <option value="3">3 Streams</option>
               <option value="4" selected>4 Streams (Default)</option>
+              <option value="5">5 Streams</option>
+              <option value="6">6 Streams (3×2 Grid)</option>
+              <option value="7">7 Streams</option>
+              <option value="8">8 Streams (3×3 Grid)</option>
             </select>
           </label>
           <label>Mode

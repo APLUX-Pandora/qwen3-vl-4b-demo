@@ -34,17 +34,31 @@ import threading
 import time
 from pathlib import Path
 
-# Allow running with /usr/bin/python3 (system python3-gi) while reusing .venv Pillow/numpy if installed there.
+# Support both an activated .venv python3 and /usr/bin/python3 (system python3-gi).
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent.parent
 for _sp in sorted(glob.glob(str(_REPO_ROOT / ".venv" / "lib" / "python*" / "site-packages"))):
     if _sp not in sys.path:
         sys.path.append(_sp)
+_SYS_DIST_PACKAGES = "/usr/lib/python3/dist-packages"
+if os.path.isdir(_SYS_DIST_PACKAGES) and _SYS_DIST_PACKAGES not in sys.path:
+    sys.path.append(_SYS_DIST_PACKAGES)
+
+try:
+    import gi  # noqa: E402
+except ImportError:
+    _SYS_PY = "/usr/bin/python3"
+    if (
+        os.access(_SYS_PY, os.X_OK)
+        and os.path.realpath(sys.executable) != os.path.realpath(_SYS_PY)
+        and os.environ.get("_PANDORA_REEXEC_SYS_PY") != "1"
+    ):
+        os.environ["_PANDORA_REEXEC_SYS_PY"] = "1"
+        os.execv(_SYS_PY, [_SYS_PY, *sys.argv])
+    raise
 
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
-
-import gi  # noqa: E402
 gi.require_version("Gst", "1.0")
 gi.require_version("GstRtspServer", "1.0")
 from gi.repository import GLib, Gst, GstRtspServer  # noqa: E402
@@ -478,13 +492,29 @@ class LiveHudRenderer:
         sb = sd.textbbox((0, 0), seg_s, font=f11b)
         sd.text((sx + sw - 14 - (sb[2] - sb[0]), c2y + 14), seg_s, font=f11b, fill=ACCENT)
         sd.line([(sx + 14, c2y + 36), (sx + sw - 14, c2y + 36)], fill=LINE, width=1)
-        self._ch_slot_h = 78
-        self._ch_step = 87 if n >= 4 else (112 if n == 3 else (150 if n == 2 else 180))
+        if n <= 4:
+            self._ch_slot_h = 78
+            self._ch_step = 87 if n == 4 else (112 if n == 3 else (150 if n == 2 else 180))
+            self._ch_top = c2y + 46
+            ch_font = f13b
+            ch_ty = 10
+        elif n <= 6:
+            self._ch_slot_h = 54
+            self._ch_step = 58
+            self._ch_top = c2y + 43
+            ch_font = self.font(11, True)
+            ch_ty = 6
+        else:
+            self._ch_slot_h = 41
+            self._ch_step = 44
+            self._ch_top = c2y + 42
+            ch_font = self.font(10, True)
+            ch_ty = 3
         for ch in range(n):
-            ry = c2y + 46 + ch * self._ch_step
-            sd.rounded_rectangle([sx + 12, ry, sx + sw - 12, ry + self._ch_slot_h], radius=10,
+            ry = self._ch_top + ch * self._ch_step
+            sd.rounded_rectangle([sx + 12, ry, sx + sw - 12, ry + self._ch_slot_h], radius=8 if n > 4 else 10,
                                  fill=(250, 250, 253), outline=(235, 235, 243), width=1)
-            sd.text((sx + 34, ry + 10), f"#{ch + 1} {self.channel_names[ch]}", font=f13b, fill=INK)
+            sd.text((sx + 32, ry + ch_ty), f"#{ch + 1} {self.channel_names[ch]}", font=ch_font, fill=INK)
 
         # Card 3: Dynamic N-core CPU Load
         c3y, c3h = 642, 280
@@ -615,32 +645,60 @@ class LiveHudRenderer:
         vb = sd.textbbox((0, 0), v_comp, font=f11b)
         sd.text((sx + sw - 14 - (vb[2] - vb[0]), 14 + 98 + 2 * 24), v_comp, font=f11b, fill=OK)
 
-        c2y = 228
+        f10b = self.font(10, True)
+        f9b = self.font(9, True)
         for ch in range(n):
-            ry = c2y + 46 + ch * self._ch_step
+            ry = self._ch_top + ch * self._ch_step
             st_ch = states[ch] if ch < len(states) else "LIVE"
             is_warm = st_ch in ("WARMUP", "QUEUE", "SYNC")
-            sd.ellipse([sx + 20, ry + 13, sx + 28, ry + 21], fill=(WARN if is_warm else OK))
             fv = int(round(fps_list[ch])) if ch < len(fps_list) else 0
             ftxt = ("QUEUE" if st_ch == "QUEUE" else "SYNC") if is_warm else f"{fv} fps"
-            fb = sd.textbbox((0, 0), ftxt, font=f11b)
-            sd.rounded_rectangle([sx + sw - 20 - (fb[2] - fb[0]) - 8, ry + 9, sx + sw - 20, ry + 26],
-                                 radius=5, fill=(WARN_SOFT if is_warm else OK_SOFT))
-            sd.text((sx + sw - 20 - (fb[2] - fb[0]) - 4, ry + 11), ftxt, font=f11b, fill=(WARN if is_warm else OK))
-
             tok_v = ch_tok[ch] if ch < len(ch_tok) else 0.0
             ttft_v = ch_ttft[ch] if ch < len(ch_ttft) else 0.0
             tok_txt = txt["tok_lbl"].format(v=tok_v) if tok_v > 0 else txt["tok_empty"]
             ttft_txt = txt["ttft_lbl"].format(v=fmt_ttft(ttft_v))
-            sd.rounded_rectangle([sx + 20, ry + 42, sx + 130, ry + 66], radius=6, fill=ACCENT_SOFT)
-            tkb = sd.textbbox((0, 0), tok_txt, font=f11b)
-            sd.text((sx + 20 + (110 - (tkb[2] - tkb[0])) // 2, ry + 48), tok_txt, font=f11b, fill=ACCENT)
             t_bg = OK_SOFT if (0 < ttft_v < 600) else (WARN_SOFT if ttft_v >= 600 else (240, 240, 246))
             t_fg = OK if (0 < ttft_v < 600) else (WARN if ttft_v >= 600 else MUTED)
-            sd.rounded_rectangle([sx + 136, ry + 42, sx + sw - 20, ry + 66], radius=6, fill=t_bg)
-            tb = sd.textbbox((0, 0), ttft_txt, font=f11b)
-            tw = (sx + sw - 20) - (sx + 136)
-            sd.text((sx + 136 + (tw - (tb[2] - tb[0])) // 2, ry + 48), ttft_txt, font=f11b, fill=t_fg)
+
+            if n <= 4:
+                sd.ellipse([sx + 20, ry + 13, sx + 28, ry + 21], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f11b)
+                sd.rounded_rectangle([sx + sw - 20 - (fb[2] - fb[0]) - 8, ry + 9, sx + sw - 20, ry + 26],
+                                     radius=5, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 20 - (fb[2] - fb[0]) - 4, ry + 11), ftxt, font=f11b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 20, ry + 42, sx + 130, ry + 66], radius=6, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f11b)
+                sd.text((sx + 20 + (110 - (tkb[2] - tkb[0])) // 2, ry + 48), tok_txt, font=f11b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 136, ry + 42, sx + sw - 20, ry + 66], radius=6, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f11b)
+                tw = (sx + sw - 20) - (sx + 136)
+                sd.text((sx + 136 + (tw - (tb[2] - tb[0])) // 2, ry + 48), ttft_txt, font=f11b, fill=t_fg)
+            elif n <= 6:
+                sd.ellipse([sx + 19, ry + 9, sx + 26, ry + 16], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f10b)
+                sd.rounded_rectangle([sx + sw - 18 - (fb[2] - fb[0]) - 8, ry + 5, sx + sw - 18, ry + 20],
+                                     radius=4, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 18 - (fb[2] - fb[0]) - 4, ry + 6), ftxt, font=f10b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 18, ry + 27, sx + 128, ry + 47], radius=5, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f10b)
+                sd.text((sx + 18 + (110 - (tkb[2] - tkb[0])) // 2, ry + 31), tok_txt, font=f10b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 134, ry + 27, sx + sw - 18, ry + 47], radius=5, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f10b)
+                tw = (sx + sw - 18) - (sx + 134)
+                sd.text((sx + 134 + (tw - (tb[2] - tb[0])) // 2, ry + 31), ttft_txt, font=f10b, fill=t_fg)
+            else:
+                sd.ellipse([sx + 19, ry + 6, sx + 25, ry + 12], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f9b)
+                sd.rounded_rectangle([sx + sw - 16 - (fb[2] - fb[0]) - 6, ry + 3, sx + sw - 16, ry + 16],
+                                     radius=4, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 16 - (fb[2] - fb[0]) - 3, ry + 4), ftxt, font=f9b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 18, ry + 20, sx + 128, ry + 36], radius=4, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f9b)
+                sd.text((sx + 18 + (110 - (tkb[2] - tkb[0])) // 2, ry + 23), tok_txt, font=f9b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 134, ry + 20, sx + sw - 16, ry + 36], radius=4, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f9b)
+                tw = (sx + sw - 16) - (sx + 134)
+                sd.text((sx + 134 + (tw - (tb[2] - tb[0])) // 2, ry + 23), ttft_txt, font=f9b, fill=t_fg)
 
         c3y = 642
         ct = f"{cpu:.0f}%"
@@ -814,13 +872,14 @@ class DualBranchH264Feeder:
     """Demuxes a zero-B-frame H.264 MP4 into memory and feeds Analyze + Sync-Delay Display branches."""
 
     def __init__(self, filepath: str, analyze_src, display_src, delay_s: float = 0.0,
-                 phase_delay_s: float = 0.0, on_warmup_state=None):
+                 phase_delay_s: float = 0.0, on_warmup_state=None, start_frac: float = 0.0):
         self.filepath = filepath
         self.analyze_src = analyze_src
         self.display_src = display_src
         self.delay_s = max(0.0, float(delay_s))
         self.phase_delay_s = max(0.0, float(phase_delay_s))
         self.on_warmup_state = on_warmup_state
+        self.start_frac = float(start_frac)
         self._stop = threading.Event()
         self._thread = None
         self._packets = []
@@ -882,6 +941,11 @@ class DualBranchH264Feeder:
         self._packets = self._demux_all()
         if not self._packets:
             raise RuntimeError(f"No H.264 packets demuxed from {self.filepath}")
+        if self.start_frac > 0.0:
+            target_i = int(len(self._packets) * self.start_frac)
+            idr_i = next((k for k in range(target_i, len(self._packets)) if not self._packets[k][1]), 0)
+            if idr_i > 0:
+                self._packets = self._packets[idr_i:] + self._packets[:idr_i]
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -1035,7 +1099,7 @@ def resolve_inputs(args) -> tuple:
             raise SystemExit(f"No sample MP4 videos found under {samples_dir}; pass --inputs explicitly.")
         sources = [avail[i % len(avail)] for i in range(args.streams)]
 
-    n = min(4, max(1, len(sources)))
+    n = min(8, max(1, len(sources)))
     sources = sources[:n]
     prompts = []
     names = []
@@ -1056,19 +1120,35 @@ def tile_geometry(num_streams: int, with_hud: bool):
             return [(16, 14, 1620, 912)]
         if num_streams == 2:
             return [(16, 242, 810, 456), (826, 242, 810, 456)]
-        coords = [(16, 14, 810, 456), (826, 14, 810, 456), (16, 470, 810, 456), (826, 470, 810, 456)]
+        if num_streams <= 4:
+            coords = [(16, 14, 810, 456), (826, 14, 810, 456), (16, 470, 810, 456), (826, 470, 810, 456)]
+            return coords[:num_streams]
+        if num_streams <= 6:
+            coords = [
+                (16, 166, 540, 304), (556, 166, 540, 304), (1096, 166, 540, 304),
+                (16, 470, 540, 304), (556, 470, 540, 304), (1096, 470, 540, 304),
+            ]
+            return coords[:num_streams]
+        coords = [
+            (16, 14, 540, 304), (556, 14, 540, 304), (1096, 14, 540, 304),
+            (16, 318, 540, 304), (556, 318, 540, 304), (1096, 318, 540, 304),
+            (286, 622, 540, 304), (826, 622, 540, 304),
+        ]
         return coords[:num_streams]
     if num_streams == 1:
         return [(0, 0, 1920, 1080)]
     if num_streams == 2:
         return [(0, 270, 960, 540), (960, 270, 960, 540)]
-    coords = [(0, 0, 960, 540), (960, 0, 960, 540), (0, 540, 960, 540), (960, 540, 960, 540)]
+    if num_streams <= 4:
+        coords = [(0, 0, 960, 540), (960, 0, 960, 540), (0, 540, 960, 540), (960, 540, 960, 540)]
+        return coords[:num_streams]
+    coords = [(c * 640, r * 360, 640, 360) for r in range(3) for c in range(3)]
     return coords[:num_streams]
 
 
 def main():
     ap = argparse.ArgumentParser(description="Multi-stream Qwen3-VL-4B NVR HUD Dashboard over RTSP")
-    ap.add_argument("--streams", type=int, default=4, choices=[1, 2, 3, 4], help="Number of concurrent streams (default: 4)")
+    ap.add_argument("--streams", type=int, default=4, choices=[1, 2, 3, 4, 5, 6, 7, 8], help="Number of concurrent streams (default: 4)")
     ap.add_argument("--lang", default="en", choices=["en", "zh"], help="HUD and default prompt language (default: en)")
     ap.add_argument("--model", default="models", help="Model directory (default: models)")
     ap.add_argument("--window", type=float, default=10.0, help="Segment window in seconds (default: 10.0)")
@@ -1076,12 +1156,15 @@ def main():
     ap.add_argument("--max-frames", type=int, default=6, help="Max frames per window (default: 6)")
     ap.add_argument("--max-new-tokens", type=int, default=96, help="Max generated tokens per segment (default: 96)")
     ap.add_argument("--rtsp-port", type=int, default=8554, help="RTSP server port (default: 8554)")
+    ap.add_argument("--device-id", type=int, default=0, help="Target NPU device ID (default: 0; 0 or 1 on dual-NPU QCS9075/IQ9)")
     ap.add_argument("--inputs", nargs="+", default=None, help="Optional input MP4 paths or rtsp:// URLs")
     ap.add_argument("--prompts", nargs="+", default=None, help="Optional per-stream custom prompts")
     ap.add_argument("--record", default="", help="Optional lossless MP4 recording path (e.g. out.mp4)")
     ap.add_argument("--no-hud", action="store_true", help="Disable side/bottom HUD and output bare 1920x1080 mosaic")
     ap.add_argument("--no-sync-delay", action="store_true", help="Disable Sync Delay pre-buffering")
     args = ap.parse_args()
+    if args.device_id < 0:
+        ap.error("--device-id must be >= 0")
 
     raise_nofile_limit(65536)
     Gst.init(None)
@@ -1107,13 +1190,21 @@ def main():
     if vlm is None:
         raise SystemExit(f"GStreamer element '{ELEMENT_NAME}' not found. Run: source gstreamer/setup_env.sh")
     vlm.set_property("model", str(Path(args.model).resolve()))
+    vlm.set_property("device-id", int(args.device_id))
     vlm.set_property("trigger-mode", "external")
     vlm.set_property("window-seconds", window_s)
     vlm.set_property("pre-roll-seconds", min(60.0, window_s + 6.0))
     vlm.set_property("max-concurrency", max(2, num_streams))
+    vlm.set_property("cooldown-seconds", 0.0)
     vlm.set_property("sample-fps", float(args.sample_fps))
     vlm.set_property("max-frames", int(args.max_frames))
     vlm.set_property("max-new-tokens", int(args.max_new_tokens))
+    vlm.set_property("do-sample", True)
+    vlm.set_property("temperature", 0.7)
+    vlm.set_property("top-p", 0.8)
+    vlm.set_property("top-k", 20)
+    vlm.set_property("repetition-penalty", 1.0)
+    vlm.set_property("presence-penalty", 1.5)
     pipe.add(vlm)
 
     comp = Gst.ElementFactory.make("qtivcomposer", "comp")
@@ -1122,11 +1213,16 @@ def main():
         try:
             comp.set_property("engine", "fcv")
             comp.set_property("background", 0xF4F4F9FF)
+            comp.set_property("latency", 100 * Gst.MSECOND)
         except Exception:
             pass
         comp_caps_str = "video/x-raw(memory:GBM),format=NV12,width=1920,height=1080"
     else:
         comp = Gst.ElementFactory.make("compositor", "comp")
+        try:
+            comp.set_property("latency", 100 * Gst.MSECOND)
+        except Exception:
+            pass
         comp_caps_str = "video/x-raw,format=NV12,width=1920,height=1080"
 
     comp_caps = Gst.ElementFactory.make("capsfilter", "comp_caps")
@@ -1142,7 +1238,7 @@ def main():
     display_t = [0.0] * num_streams
     warmup_state = [(delay_s > 0.0 or phase_slots[i] > 0.0, delay_s + phase_slots[i], phase_slots[i]) for i in range(num_streams)]
     warmup_end_pts = [None] * num_streams
-    next_trigger_t = [0.2] * num_streams
+    next_trigger_t = [0.5] * num_streams
     pending_windows = [collections.deque() for _ in range(num_streams)]
     completed_segments = [collections.deque(maxlen=64) for _ in range(num_streams)]
     active_seg = [None] * num_streams
@@ -1153,6 +1249,40 @@ def main():
     overlays = []
     fps_overlays = []
     feeders = []
+    hud_lock = threading.Lock()
+    hud_stop = threading.Event()
+    hud_nv12 = {"side": None, "bot": None, "dirty": True, "last_pts": -1, "p0_mono": 0.0}
+    hud_srcs = [None, None]
+    hud_dur = Gst.SECOND // 2
+
+    def maybe_push_hud(idx: int, pts_ns: int):
+        if not with_hud or pts_ns == Gst.CLOCK_TIME_NONE:
+            return
+        now_m = time.monotonic()
+        with hud_lock:
+            if idx == 0:
+                hud_nv12["p0_mono"] = now_m
+            elif (now_m - hud_nv12["p0_mono"]) < 1.0:
+                return
+            if not hud_nv12["dirty"] or pts_ns <= hud_nv12["last_pts"]:
+                return
+            sb, bb = hud_nv12["side"], hud_nv12["bot"]
+            if sb is None and bb is None:
+                return
+            hud_nv12["dirty"] = False
+            hud_nv12["last_pts"] = pts_ns
+        if sb is not None and hud_srcs[0] is not None:
+            buf1 = Gst.Buffer.new_wrapped(sb)
+            buf1.pts = pts_ns
+            buf1.dts = pts_ns
+            buf1.duration = hud_dur
+            hud_srcs[0].emit("push-buffer", buf1)
+        if bb is not None and hud_srcs[1] is not None:
+            buf2 = Gst.Buffer.new_wrapped(bb)
+            buf2.pts = pts_ns
+            buf2.dts = pts_ns
+            buf2.duration = hud_dur
+            hud_srcs[1].emit("push-buffer", buf2)
 
     txt_loc = TEXTS[args.lang]
 
@@ -1233,7 +1363,7 @@ def main():
         vsrc = vlm.get_static_pad(f"src_{i}")
         ov = Gst.ElementFactory.make("pandoraoverlay", f"ov{i}")
         ov.set_property("draw-text", True)
-        ov.set_property("font-size", 26)
+        ov.set_property("font-size", 34 if num_streams > 4 else 26)
         ov.set_property("max-text-lines", 3)
         pipe.add(ov)
         overlays.append(ov)
@@ -1243,7 +1373,7 @@ def main():
         hud_fps.set_property("halignment", "right")
         hud_fps.set_property("valignment", "top")
         hud_fps.set_property("shaded-background", True)
-        hud_fps.set_property("font-desc", "Sans, Bold 22")
+        hud_fps.set_property("font-desc", "Sans, Bold 28" if num_streams > 4 else "Sans, Bold 22")
         hud_fps.set_property("xpad", 14)
         hud_fps.set_property("ypad", 10)
         pipe.add(hud_fps)
@@ -1289,6 +1419,7 @@ def main():
                 frame_counts[idx] += 1
                 buf = info.get_buffer()
                 if buf and buf.pts != Gst.CLOCK_TIME_NONE:
+                    maybe_push_hud(idx, buf.pts)
                     if delay_s > 0.0 or phase_slots[idx] > 0.0:
                         with state_lock:
                             is_w = warmup_state[idx][0]
@@ -1386,11 +1517,10 @@ def main():
                 src_path, asrc_ana, asrc_disp,
                 delay_s=delay_s, phase_delay_s=phase_slots[i],
                 on_warmup_state=make_warm_cb(i),
+                start_frac=0.45 if i >= 4 else 0.0,
             ))
 
     # Optional HUD pads (sink_N: sidebar 284x926 NV12, sink_N+1: bottom 1920x154 NV12)
-    hud_lock = threading.Lock()
-    hud_stop = threading.Event()
     hud_state = {
         "cpu": 0.0, "cores": [0.0] * hw["ncpu"],
         "memory": {"total": 16 * 1024**3, "used": 0, "worker": 0},
@@ -1400,7 +1530,6 @@ def main():
         "peak_tok": 0.0, "min_ttft": 0.0,
     }
     hud_renderer = None
-    hud_nv12 = {"side": None, "bot": None}
     hud_side_src = hud_bot_src = None
 
     if with_hud:
@@ -1411,6 +1540,8 @@ def main():
         )
         hud_side_src = Gst.ElementFactory.make("appsrc", "hud_side_src")
         hud_bot_src = Gst.ElementFactory.make("appsrc", "hud_bot_src")
+        hud_srcs[0] = hud_side_src
+        hud_srcs[1] = hud_bot_src
         hud_side_q = Gst.ElementFactory.make("queue", "hud_side_q")
         hud_bot_q = Gst.ElementFactory.make("queue", "hud_bot_q")
         for asrc, qel, w_, h_, pad_i, px, py in (
@@ -1421,7 +1552,7 @@ def main():
             asrc.set_property("format", Gst.Format.TIME)
             asrc.set_property("block", False)
             asrc.set_property("max-bytes", w_ * h_ * 3)
-            asrc.set_property("caps", Gst.Caps.from_string(f"video/x-raw,format=NV12,width={w_},height={h_},framerate=25/1"))
+            asrc.set_property("caps", Gst.Caps.from_string(f"video/x-raw,format=NV12,width={w_},height={h_},framerate=0/1"))
             qel.set_property("max-size-buffers", 2)
             qel.set_property("leaky", 2)
             pipe.add(asrc)
@@ -1547,13 +1678,9 @@ def main():
     if with_hud and hud_renderer is not None:
 
         def hud_render_loop():
-            try:
-                os.sched_setaffinity(0, hw["little_cores"])
-            except Exception:
-                pass
             disp_cpu = None
             disp_cores = None
-            while not hud_stop.wait(0.25):
+            while not hud_stop.wait(0.5):
                 try:
                     with hud_lock:
                         snap = {
@@ -1576,36 +1703,11 @@ def main():
                     sb, bb = hud_renderer.render_nv12(snap)
                     with hud_lock:
                         hud_nv12["side"], hud_nv12["bot"] = sb, bb
+                        hud_nv12["dirty"] = True
                 except Exception:
                     pass
 
-        def hud_push_loop():
-            dur = Gst.SECOND // 25
-            idx = 0
-            t0 = time.monotonic()
-            while not hud_stop.is_set():
-                with hud_lock:
-                    sb, bb = hud_nv12["side"], hud_nv12["bot"]
-                pts = idx * dur
-                if sb is not None:
-                    buf1 = Gst.Buffer.new_wrapped(sb)
-                    buf1.pts = pts
-                    buf1.dts = pts
-                    buf1.duration = dur
-                    hud_side_src.emit("push-buffer", buf1)
-                if bb is not None:
-                    buf2 = Gst.Buffer.new_wrapped(bb)
-                    buf2.pts = pts
-                    buf2.dts = pts
-                    buf2.duration = dur
-                    hud_bot_src.emit("push-buffer", buf2)
-                idx += 1
-                slp = (t0 + idx * 0.04) - time.monotonic()
-                if slp > 0:
-                    time.sleep(slp)
-
         threading.Thread(target=hud_render_loop, daemon=True).start()
-        threading.Thread(target=hud_push_loop, daemon=True).start()
 
     ip = detect_board_ip()
     print(f"=== {MODEL_TITLE} {num_streams}-Stream HUD Dashboard ({args.lang.upper()}, {hw['subtitle']}) ===", flush=True)

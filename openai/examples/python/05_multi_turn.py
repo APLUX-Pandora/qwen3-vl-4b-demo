@@ -32,7 +32,9 @@ def main() -> None:
             conversation=args.conversation_id,
             input="Is this scene indoors or outdoors? Answer in one short sentence.",
             max_output_tokens=32,
-            temperature=0,
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={"top_k": 20, "repetition_penalty": 1.0, "presence_penalty": 1.5},
         )
         cached = getattr(r2.usage.input_tokens_details, "cached_tokens", 0) if r2.usage else 0
         print(f"Resumed {args.conversation_id} (cached_tokens={cached}):", r2.output_text)
@@ -58,8 +60,14 @@ def main() -> None:
                 }
             ],
             max_output_tokens=64,
-            temperature=0,
-            extra_body={"video_options": {"sampling": "uniform", "max_frames": 8}},
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={
+                "top_k": 20,
+                "repetition_penalty": 1.0,
+                "presence_penalty": 1.5,
+                "video_options": {"sampling": "uniform", "max_frames": 8},
+            },
         )
         print("Video Turn 1:", r1.output_text)
 
@@ -68,7 +76,9 @@ def main() -> None:
             conversation=conv.id,
             input="Is this scene indoors or outdoors? Answer in one short sentence.",
             max_output_tokens=32,
-            temperature=0,
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={"top_k": 20, "repetition_penalty": 1.0, "presence_penalty": 1.5},
         )
         cached = getattr(r2.usage.input_tokens_details, "cached_tokens", 0) if r2.usage else 0
         print(f"Video Turn 2 (cached_tokens={cached}):", r2.output_text)
@@ -89,7 +99,9 @@ def main() -> None:
             conversation=conv.id,
             input="Remember that my favorite city is Chengdu. Reply OK.",
             max_output_tokens=16,
-            temperature=0,
+            temperature=1.0,
+            top_p=1.0,
+            extra_body={"top_k": 40, "repetition_penalty": 1.0, "presence_penalty": 2.0},
         )
         print("Post-reset Turn 1:", t1.output_text)
 
@@ -98,7 +110,9 @@ def main() -> None:
             conversation=conv.id,
             input="What is my favorite city?",
             max_output_tokens=24,
-            temperature=0,
+            temperature=1.0,
+            top_p=1.0,
+            extra_body={"top_k": 40, "repetition_penalty": 1.0, "presence_penalty": 2.0},
         )
         print("Post-reset Turn 2:", t2.output_text)
     finally:

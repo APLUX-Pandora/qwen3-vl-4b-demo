@@ -8,7 +8,6 @@ inside a single hardware qtivcomposer (engine=fcv) pipeline and serves a smooth 
 import argparse
 import collections
 import json
-import os
 import resource
 import signal
 import sys
@@ -224,7 +223,8 @@ class RtspBroadcaster:
 
 class DualBranchH264Feeder:
     def __init__(self, filepath: str, analyze_src, display_src, delay_s: float = 0.0,
-                 phase_delay_s: float = 0.0, on_warmup_state=None, on_warmup_end=None):
+                 phase_delay_s: float = 0.0, on_warmup_state=None, on_warmup_end=None,
+                 start_frac: float = 0.0):
         self.filepath = filepath
         self.analyze_src = analyze_src
         self.display_src = display_src
@@ -232,6 +232,7 @@ class DualBranchH264Feeder:
         self.phase_delay_s = max(0.0, float(phase_delay_s))
         self.on_warmup_state = on_warmup_state
         self.on_warmup_end = on_warmup_end
+        self.start_frac = float(start_frac)
         self._stop = threading.Event()
         self._thread = None
         self._packets = []
@@ -293,6 +294,11 @@ class DualBranchH264Feeder:
         self._packets = self._demux_all()
         if not self._packets:
             raise RuntimeError(f"No H.264 packets demuxed from {self.filepath}")
+        if self.start_frac > 0.0:
+            target_i = int(len(self._packets) * self.start_frac)
+            idr_i = next((k for k in range(target_i, len(self._packets)) if not self._packets[k][1]), 0)
+            if idr_i > 0:
+                self._packets = self._packets[idr_i:] + self._packets[:idr_i]
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -378,7 +384,20 @@ def tile_geometry(num_streams: int):
         return [(16, 14, 1620, 912)]
     if num_streams == 2:
         return [(16, 242, 810, 456), (826, 242, 810, 456)]
-    coords = [(16, 14, 810, 456), (826, 14, 810, 456), (16, 470, 810, 456), (826, 470, 810, 456)]
+    if num_streams <= 4:
+        coords = [(16, 14, 810, 456), (826, 14, 810, 456), (16, 470, 810, 456), (826, 470, 810, 456)]
+        return coords[:num_streams]
+    if num_streams <= 6:
+        coords = [
+            (16, 166, 540, 304), (556, 166, 540, 304), (1096, 166, 540, 304),
+            (16, 470, 540, 304), (556, 470, 540, 304), (1096, 470, 540, 304),
+        ]
+        return coords[:num_streams]
+    coords = [
+        (16, 14, 540, 304), (556, 14, 540, 304), (1096, 14, 540, 304),
+        (16, 318, 540, 304), (556, 318, 540, 304), (1096, 318, 540, 304),
+        (286, 622, 540, 304), (826, 622, 540, 304),
+    ]
     return coords[:num_streams]
 
 
@@ -449,6 +468,8 @@ def build_and_run(cfg: dict) -> int:
         emit_event({"type": "error", "message": f"GStreamer element '{ELEMENT_NAME}' not found"})
         return 1
     vlm.set_property("model", cfg["model"])
+    if cfg.get("device_id", 0):
+        vlm.set_property("device-id", int(cfg["device_id"]))
     vlm.set_property("trigger-mode", "external")
     vlm.set_property("window-seconds", window_s)
     vlm.set_property("pre-roll-seconds", min(60.0, window_s + 6.0))
@@ -458,6 +479,12 @@ def build_and_run(cfg: dict) -> int:
     vlm.set_property("sample-fps", sample_fps)
     vlm.set_property("max-frames", max_frames)
     vlm.set_property("max-new-tokens", max_new_tokens)
+    vlm.set_property("do-sample", True)
+    vlm.set_property("temperature", 0.7)
+    vlm.set_property("top-p", 0.8)
+    vlm.set_property("top-k", 20)
+    vlm.set_property("repetition-penalty", 1.0)
+    vlm.set_property("presence-penalty", 1.5)
     pipe.add(vlm)
 
     comp = Gst.ElementFactory.make("qtivcomposer", "comp")
@@ -466,11 +493,16 @@ def build_and_run(cfg: dict) -> int:
         try:
             comp.set_property("engine", "fcv")
             comp.set_property("background", 0xF4F4F9FF)
+            comp.set_property("latency", 100 * Gst.MSECOND)
         except Exception:
             pass
         comp_caps_str = "video/x-raw(memory:GBM),format=NV12,width=1920,height=1080"
     else:
         comp = Gst.ElementFactory.make("compositor", "comp")
+        try:
+            comp.set_property("latency", 100 * Gst.MSECOND)
+        except Exception:
+            pass
         comp_caps_str = "video/x-raw,format=NV12,width=1920,height=1080"
     comp_caps = Gst.ElementFactory.make("capsfilter", "comp_caps")
     comp_caps.set_property("caps", Gst.Caps.from_string(comp_caps_str))
@@ -485,7 +517,7 @@ def build_and_run(cfg: dict) -> int:
     display_t = [0.0] * num_streams
     warmup_state = [(delay_s > 0.0 or phase_slots[i] > 0.0, delay_s + phase_slots[i], phase_slots[i]) for i in range(num_streams)]
     warmup_end_pts = [None] * num_streams
-    next_trigger_t = [0.2] * num_streams
+    next_trigger_t = [0.5] * num_streams
     pending_windows = [collections.deque() for _ in range(num_streams)]
     completed_segments = [collections.deque(maxlen=64) for _ in range(num_streams)]
     active_seg = [None] * num_streams
@@ -496,6 +528,41 @@ def build_and_run(cfg: dict) -> int:
     overlays = []
     fps_overlays = []
     feeders = []
+    hud_lock = threading.Lock()
+    hud_render_lock = threading.Lock()
+    hud_stop = threading.Event()
+    hud_nv12 = {"side": None, "bot": None, "dirty": True, "last_pts": -1, "p0_mono": 0.0}
+    hud_srcs = [None, None]
+    hud_dur = Gst.SECOND // 2
+
+    def maybe_push_hud(idx: int, pts_ns: int):
+        if pts_ns == Gst.CLOCK_TIME_NONE:
+            return
+        now_m = time.monotonic()
+        with hud_lock:
+            if idx == 0:
+                hud_nv12["p0_mono"] = now_m
+            elif (now_m - hud_nv12["p0_mono"]) < 1.0:
+                return
+            if not hud_nv12["dirty"] or pts_ns <= hud_nv12["last_pts"]:
+                return
+            sb, bb = hud_nv12["side"], hud_nv12["bot"]
+            if sb is None and bb is None:
+                return
+            hud_nv12["dirty"] = False
+            hud_nv12["last_pts"] = pts_ns
+        if sb is not None and hud_srcs[0] is not None:
+            buf1 = Gst.Buffer.new_wrapped(sb)
+            buf1.pts = pts_ns
+            buf1.dts = pts_ns
+            buf1.duration = hud_dur
+            hud_srcs[0].emit("push-buffer", buf1)
+        if bb is not None and hud_srcs[1] is not None:
+            buf2 = Gst.Buffer.new_wrapped(bb)
+            buf2.pts = pts_ns
+            buf2.dts = pts_ns
+            buf2.duration = hud_dur
+            hud_srcs[1].emit("push-buffer", buf2)
 
     def update_overlay(idx, exact_pt=None, is_warm_buf=None):
         ov = overlays[idx]
@@ -578,7 +645,7 @@ def build_and_run(cfg: dict) -> int:
         vsrc = vlm.get_static_pad(f"src_{i}")
         ov = Gst.ElementFactory.make("pandoraoverlay", f"ov{i}")
         ov.set_property("draw-text", True)
-        ov.set_property("font-size", 26)
+        ov.set_property("font-size", 34 if num_streams > 4 else 26)
         ov.set_property("max-text-lines", 3)
         pipe.add(ov)
         overlays.append(ov)
@@ -588,7 +655,7 @@ def build_and_run(cfg: dict) -> int:
         hud_fps.set_property("halignment", "right")
         hud_fps.set_property("valignment", "top")
         hud_fps.set_property("shaded-background", True)
-        hud_fps.set_property("font-desc", "Sans, Bold 22")
+        hud_fps.set_property("font-desc", "Sans, Bold 28" if num_streams > 4 else "Sans, Bold 22")
         hud_fps.set_property("xpad", 14)
         hud_fps.set_property("ypad", 10)
         pipe.add(hud_fps)
@@ -634,6 +701,7 @@ def build_and_run(cfg: dict) -> int:
                 frame_counts[idx] += 1
                 buf = info.get_buffer()
                 if buf and buf.pts != Gst.CLOCK_TIME_NONE:
+                    maybe_push_hud(idx, buf.pts)
                     if delay_s > 0.0 or phase_slots[idx] > 0.0:
                         with state_lock:
                             w_end = warmup_end_pts[idx]
@@ -732,6 +800,7 @@ def build_and_run(cfg: dict) -> int:
                 delay_s=delay_s, phase_delay_s=phase_slots[i],
                 on_warmup_state=make_warm_cb(i),
                 on_warmup_end=make_warm_end_cb(i) if asrc_disp is not None else None,
+                start_frac=0.45 if i >= 4 else 0.0,
             ))
 
     # Wire live HUD NV12 pads (sink_N: sidebar, sink_N+1: bottom bar)
@@ -744,8 +813,6 @@ def build_and_run(cfg: dict) -> int:
         lang_ref[0], num_streams, ch_labels, hw, window_s, sample_fps, max_frames,
         logo_path=str(logo_path) if logo_path.is_file() else "",
     )
-    hud_lock = threading.Lock()
-    hud_stop = threading.Event()
     hud_state = {
         "cpu": 0.0, "cores": [0.0] * hw["ncpu"],
         "memory": {"total": 16 * 1024**3, "used": 0, "worker": 0},
@@ -754,10 +821,11 @@ def build_and_run(cfg: dict) -> int:
         "ch_tok": [0.0] * num_streams, "ch_ttft": [0.0] * num_streams,
         "peak_tok": 0.0, "min_ttft": 0.0,
     }
-    hud_nv12 = {"side": None, "bot": None}
 
     hud_side_src = Gst.ElementFactory.make("appsrc", "hud_side_src")
     hud_bot_src = Gst.ElementFactory.make("appsrc", "hud_bot_src")
+    hud_srcs[0] = hud_side_src
+    hud_srcs[1] = hud_bot_src
     hud_side_q = Gst.ElementFactory.make("queue", "hud_side_q")
     hud_bot_q = Gst.ElementFactory.make("queue", "hud_bot_q")
     for asrc, qel, w_, h_, pad_i, px, py in (
@@ -768,7 +836,7 @@ def build_and_run(cfg: dict) -> int:
         asrc.set_property("format", Gst.Format.TIME)
         asrc.set_property("block", False)
         asrc.set_property("max-bytes", w_ * h_ * 3)
-        asrc.set_property("caps", Gst.Caps.from_string(f"video/x-raw,format=NV12,width={w_},height={h_},framerate=25/1"))
+        asrc.set_property("caps", Gst.Caps.from_string(f"video/x-raw,format=NV12,width={w_},height={h_},framerate=0/1"))
         qel.set_property("max-size-buffers", 2)
         qel.set_property("leaky", 2)
         pipe.add(asrc)
@@ -878,9 +946,10 @@ def build_and_run(cfg: dict) -> int:
             hud_state["states"] = states
             hud_state["completions"] = comp_n
             hud_state["triggers_dropped"] = drop_n
-            hud_renderer.push_history(sys_data["cpu"], sys_data["memory"]["used"] / 1024**3)
             ch_tok = list(hud_state["ch_tok"])
             ch_ttft = list(hud_state["ch_ttft"])
+        with hud_render_lock:
+            hud_renderer.push_history(sys_data["cpu"], sys_data["memory"]["used"] / 1024**3)
         emit_event({
             "type": "stats",
             "lang": lang_ref[0],
@@ -915,7 +984,7 @@ def build_and_run(cfg: dict) -> int:
                 nl = str(cmd.get("lang", "en"))
                 if nl in TEXTS:
                     lang_ref[0] = nl
-                    with hud_lock:
+                    with hud_render_lock:
                         hud_renderer.set_lang(nl)
                     if isinstance(cmd.get("prompts"), list):
                         with state_lock:
@@ -935,9 +1004,10 @@ def build_and_run(cfg: dict) -> int:
                 if 0 <= sid < num_streams:
                     GLib.idle_add(lambda s=sid, p=pr: (fire_vlm_trigger(s, p), False)[1])
 
-    with hud_lock:
+    with hud_render_lock:
         s0, b0 = hud_renderer.render_nv12(dict(hud_state))
-    hud_nv12["side"], hud_nv12["bot"] = s0, b0
+    with hud_lock:
+        hud_nv12["side"], hud_nv12["bot"] = s0, b0
 
     if pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
         emit_event({"type": "error", "message": "Pipeline failed to enter PLAYING state"})
@@ -947,13 +1017,9 @@ def build_and_run(cfg: dict) -> int:
         f.start()
 
     def hud_render_loop():
-        try:
-            os.sched_setaffinity(0, set(hw["little_cores"]))
-        except Exception:
-            pass
         disp_cpu = None
         disp_cores = None
-        while not hud_stop.wait(0.25):
+        while not hud_stop.wait(0.5):
             try:
                 with hud_lock:
                     snap = {
@@ -965,46 +1031,23 @@ def build_and_run(cfg: dict) -> int:
                         "ch_ttft": list(hud_state["ch_ttft"]),
                         "memory": dict(hud_state["memory"]),
                     }
-                    tc = float(snap["cpu"])
-                    tcs = [float(x) for x in snap["cores"]]
-                    if disp_cpu is None or len(tcs) != len(disp_cores or []):
-                        disp_cpu, disp_cores = tc, list(tcs)
-                    else:
-                        disp_cpu += (tc - disp_cpu) * 0.55
-                        disp_cores = [c + (t - c) * 0.55 for c, t in zip(disp_cores, tcs)]
-                    snap["cpu"], snap["cores"] = disp_cpu, disp_cores
+                tc = float(snap["cpu"])
+                tcs = [float(x) for x in snap["cores"]]
+                if disp_cpu is None or len(tcs) != len(disp_cores or []):
+                    disp_cpu, disp_cores = tc, list(tcs)
+                else:
+                    disp_cpu += (tc - disp_cpu) * 0.55
+                    disp_cores = [c + (t - c) * 0.55 for c, t in zip(disp_cores, tcs)]
+                snap["cpu"], snap["cores"] = disp_cpu, disp_cores
+                with hud_render_lock:
                     sb, bb = hud_renderer.render_nv12(snap)
+                with hud_lock:
                     hud_nv12["side"], hud_nv12["bot"] = sb, bb
+                    hud_nv12["dirty"] = True
             except Exception:
                 pass
 
-    def hud_push_loop():
-        dur = Gst.SECOND // 25
-        idx = 0
-        t0 = time.monotonic()
-        while not hud_stop.is_set():
-            with hud_lock:
-                sb, bb = hud_nv12["side"], hud_nv12["bot"]
-            pts = idx * dur
-            if sb is not None:
-                buf1 = Gst.Buffer.new_wrapped(sb)
-                buf1.pts = pts
-                buf1.dts = pts
-                buf1.duration = dur
-                hud_side_src.emit("push-buffer", buf1)
-            if bb is not None:
-                buf2 = Gst.Buffer.new_wrapped(bb)
-                buf2.pts = pts
-                buf2.dts = pts
-                buf2.duration = dur
-                hud_bot_src.emit("push-buffer", buf2)
-            idx += 1
-            slp = (t0 + idx * 0.04) - time.monotonic()
-            if slp > 0:
-                time.sleep(slp)
-
     threading.Thread(target=hud_render_loop, daemon=True).start()
-    threading.Thread(target=hud_push_loop, daemon=True).start()
     threading.Thread(target=stdin_loop, daemon=True).start()
 
     signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))

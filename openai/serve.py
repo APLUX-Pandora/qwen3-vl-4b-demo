@@ -47,7 +47,18 @@ def main() -> None:
             },
         ],
         max_tokens=None if args.max_tokens == 0 else args.max_tokens,
-        temperature=0.0,
+        temperature=0.7,
+        top_p=0.8,
+        top_k=20,
+        repetition_penalty=1.0,
+        presence_penalty=1.5,
+        text_generation={
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "top_k": 40,
+            "repetition_penalty": 1.0,
+            "presence_penalty": 2.0,
+        },
     )
 
     with LanguageModel.from_pretrained(

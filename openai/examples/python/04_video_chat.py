@@ -32,9 +32,11 @@ def main() -> None:
                 }
             ],
             max_tokens=96,
-            temperature=0,
+            temperature=0.7,
+            top_p=0.8,
+            presence_penalty=1.5,
             stream=True,
-            extra_body={"timings": True},
+            extra_body={"timings": True, "top_k": 20, "repetition_penalty": 1.0},
         )
         for chunk in stream:
             if chunk.choices and chunk.choices[0].delta.content:
@@ -54,8 +56,12 @@ def main() -> None:
                 }
             ],
             max_tokens=64,
-            temperature=0,
+            temperature=0.7,
+            top_p=0.8,
+            presence_penalty=1.5,
             extra_body={
+                "top_k": 20,
+                "repetition_penalty": 1.0,
                 "video_options": {
                     "sampling": "fps",
                     "fps": 1.0,

@@ -321,13 +321,29 @@ class LiveHudRenderer:
         sb = sd.textbbox((0, 0), seg_s, font=f11b)
         sd.text((sx + sw - 14 - (sb[2] - sb[0]), c2y + 14), seg_s, font=f11b, fill=ACCENT)
         sd.line([(sx + 14, c2y + 36), (sx + sw - 14, c2y + 36)], fill=LINE, width=1)
-        self._ch_slot_h = 78
-        self._ch_step = 87 if n >= 4 else (112 if n == 3 else (150 if n == 2 else 180))
+        if n <= 4:
+            self._ch_slot_h = 78
+            self._ch_step = 87 if n == 4 else (112 if n == 3 else (150 if n == 2 else 180))
+            self._ch_top = c2y + 46
+            ch_font = f13b
+            ch_ty = 10
+        elif n <= 6:
+            self._ch_slot_h = 54
+            self._ch_step = 58
+            self._ch_top = c2y + 43
+            ch_font = self.font(11, True)
+            ch_ty = 6
+        else:
+            self._ch_slot_h = 41
+            self._ch_step = 44
+            self._ch_top = c2y + 42
+            ch_font = self.font(10, True)
+            ch_ty = 3
         for ch in range(n):
-            ry = c2y + 46 + ch * self._ch_step
-            sd.rounded_rectangle([sx + 12, ry, sx + sw - 12, ry + self._ch_slot_h], radius=10,
+            ry = self._ch_top + ch * self._ch_step
+            sd.rounded_rectangle([sx + 12, ry, sx + sw - 12, ry + self._ch_slot_h], radius=8 if n > 4 else 10,
                                  fill=(250, 250, 253), outline=(235, 235, 243), width=1)
-            sd.text((sx + 34, ry + 10), f"#{ch + 1} {ch_names[ch]}", font=f13b, fill=INK)
+            sd.text((sx + 32, ry + ch_ty), f"#{ch + 1} {ch_names[ch]}", font=ch_font, fill=INK)
 
         c3y, c3h = 642, 280
         self._draw_card(sd, sx, c3y, sw, c3h)
@@ -455,32 +471,60 @@ class LiveHudRenderer:
         vb = sd.textbbox((0, 0), v_comp, font=f11b)
         sd.text((sx + sw - 14 - (vb[2] - vb[0]), 14 + 98 + 2 * 24), v_comp, font=f11b, fill=OK)
 
-        c2y = 228
+        f10b = self.font(10, True)
+        f9b = self.font(9, True)
         for ch in range(n):
-            ry = c2y + 46 + ch * self._ch_step
+            ry = self._ch_top + ch * self._ch_step
             st_ch = states[ch] if ch < len(states) else "LIVE"
             is_warm = st_ch in ("WARMUP", "QUEUE", "SYNC")
-            sd.ellipse([sx + 20, ry + 13, sx + 28, ry + 21], fill=(WARN if is_warm else OK))
             fv = int(round(fps_list[ch])) if ch < len(fps_list) else 0
             ftxt = ("QUEUE" if st_ch == "QUEUE" else "SYNC") if is_warm else f"{fv} fps"
-            fb = sd.textbbox((0, 0), ftxt, font=f11b)
-            sd.rounded_rectangle([sx + sw - 20 - (fb[2] - fb[0]) - 8, ry + 9, sx + sw - 20, ry + 26],
-                                 radius=5, fill=(WARN_SOFT if is_warm else OK_SOFT))
-            sd.text((sx + sw - 20 - (fb[2] - fb[0]) - 4, ry + 11), ftxt, font=f11b, fill=(WARN if is_warm else OK))
-
             tok_v = ch_tok[ch] if ch < len(ch_tok) else 0.0
             ttft_v = ch_ttft[ch] if ch < len(ch_ttft) else 0.0
             tok_txt = txt["tok_lbl"].format(v=tok_v) if tok_v > 0 else txt["tok_empty"]
             ttft_txt = txt["ttft_lbl"].format(v=fmt_ttft(ttft_v))
-            sd.rounded_rectangle([sx + 20, ry + 42, sx + 130, ry + 66], radius=6, fill=ACCENT_SOFT)
-            tkb = sd.textbbox((0, 0), tok_txt, font=f11b)
-            sd.text((sx + 20 + (110 - (tkb[2] - tkb[0])) // 2, ry + 48), tok_txt, font=f11b, fill=ACCENT)
             t_bg = OK_SOFT if (0 < ttft_v < 600) else (WARN_SOFT if ttft_v >= 600 else (240, 240, 246))
             t_fg = OK if (0 < ttft_v < 600) else (WARN if ttft_v >= 600 else MUTED)
-            sd.rounded_rectangle([sx + 136, ry + 42, sx + sw - 20, ry + 66], radius=6, fill=t_bg)
-            tb = sd.textbbox((0, 0), ttft_txt, font=f11b)
-            tw = (sx + sw - 20) - (sx + 136)
-            sd.text((sx + 136 + (tw - (tb[2] - tb[0])) // 2, ry + 48), ttft_txt, font=f11b, fill=t_fg)
+
+            if n <= 4:
+                sd.ellipse([sx + 20, ry + 13, sx + 28, ry + 21], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f11b)
+                sd.rounded_rectangle([sx + sw - 20 - (fb[2] - fb[0]) - 8, ry + 9, sx + sw - 20, ry + 26],
+                                     radius=5, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 20 - (fb[2] - fb[0]) - 4, ry + 11), ftxt, font=f11b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 20, ry + 42, sx + 130, ry + 66], radius=6, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f11b)
+                sd.text((sx + 20 + (110 - (tkb[2] - tkb[0])) // 2, ry + 48), tok_txt, font=f11b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 136, ry + 42, sx + sw - 20, ry + 66], radius=6, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f11b)
+                tw = (sx + sw - 20) - (sx + 136)
+                sd.text((sx + 136 + (tw - (tb[2] - tb[0])) // 2, ry + 48), ttft_txt, font=f11b, fill=t_fg)
+            elif n <= 6:
+                sd.ellipse([sx + 19, ry + 9, sx + 26, ry + 16], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f10b)
+                sd.rounded_rectangle([sx + sw - 18 - (fb[2] - fb[0]) - 8, ry + 5, sx + sw - 18, ry + 20],
+                                     radius=4, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 18 - (fb[2] - fb[0]) - 4, ry + 6), ftxt, font=f10b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 18, ry + 27, sx + 128, ry + 47], radius=5, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f10b)
+                sd.text((sx + 18 + (110 - (tkb[2] - tkb[0])) // 2, ry + 31), tok_txt, font=f10b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 134, ry + 27, sx + sw - 18, ry + 47], radius=5, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f10b)
+                tw = (sx + sw - 18) - (sx + 134)
+                sd.text((sx + 134 + (tw - (tb[2] - tb[0])) // 2, ry + 31), ttft_txt, font=f10b, fill=t_fg)
+            else:
+                sd.ellipse([sx + 19, ry + 6, sx + 25, ry + 12], fill=(WARN if is_warm else OK))
+                fb = sd.textbbox((0, 0), ftxt, font=f9b)
+                sd.rounded_rectangle([sx + sw - 16 - (fb[2] - fb[0]) - 6, ry + 3, sx + sw - 16, ry + 16],
+                                     radius=4, fill=(WARN_SOFT if is_warm else OK_SOFT))
+                sd.text((sx + sw - 16 - (fb[2] - fb[0]) - 3, ry + 4), ftxt, font=f9b, fill=(WARN if is_warm else OK))
+                sd.rounded_rectangle([sx + 18, ry + 20, sx + 128, ry + 36], radius=4, fill=ACCENT_SOFT)
+                tkb = sd.textbbox((0, 0), tok_txt, font=f9b)
+                sd.text((sx + 18 + (110 - (tkb[2] - tkb[0])) // 2, ry + 23), tok_txt, font=f9b, fill=ACCENT)
+                sd.rounded_rectangle([sx + 134, ry + 20, sx + sw - 16, ry + 36], radius=4, fill=t_bg)
+                tb = sd.textbbox((0, 0), ttft_txt, font=f9b)
+                tw = (sx + sw - 16) - (sx + 134)
+                sd.text((sx + 134 + (tw - (tb[2] - tb[0])) // 2, ry + 23), ttft_txt, font=f9b, fill=t_fg)
 
         c3y = 642
         ct = f"{cpu:.0f}%"

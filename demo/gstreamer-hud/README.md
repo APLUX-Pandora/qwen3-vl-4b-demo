@@ -1,6 +1,6 @@
 # Qwen3-VL-4B GStreamer Live HUD Dashboard Web Demo
 
-Standalone Web control panel that hardware-composites **1–4 live VLM video streams** together with a **real-time Pandora Light performance HUD** (per-stream FPS / decode tok/s / TTFT, dynamic N-core CPU bar chart, system memory, Worker RSS, and live rolling sparklines) directly into a single `1920×1080 @ 25 fps` RTSP stream on the device.
+Standalone Web control panel that hardware-composites **1–8 live VLM video streams** (default 4; 3×2 grid for 5–6 streams, 3×3 grid for 7–8 streams) together with a **real-time Pandora Light performance HUD** (per-stream FPS / decode tok/s / TTFT, dynamic N-core CPU bar chart, system memory, Worker RSS, and live rolling sparklines) directly into a single `1920×1080 @ 25 fps` RTSP stream on the device.
 
 ## Start
 

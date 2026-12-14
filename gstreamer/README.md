@@ -44,7 +44,9 @@ MODEL=models bash gstreamer/examples/01_quick_start.sh
 | [`examples/03_dynamic_prompt_trigger.py`](examples/03_dynamic_prompt_trigger.py) | Live prompt switching (`set-stream-prompt` + per-trigger JSON override) without pipeline restart |
 | [`examples/04_read_results.py`](examples/04_read_results.py) | Reading `pandora-vlm-delta` streaming tokens and `pandora-vlm-result` JSON stats from `GstBus` |
 | [`examples/05_yolo_trigger_vlm/`](examples/05_yolo_trigger_vlm/README.md) | Single-process `YOLO -> VLM` pipeline powered by the process-wide QNN Broker (`pandorayolov5` + `pandoraqwen3vl` + `pandoraoverlay`, zero `shmsink`/IPC) |
-| [`examples/06_multi_stream_hud_rtsp.py`](examples/06_multi_stream_hud_rtsp.py) | Standalone 1–4 stream (default 4, default `en`, switchable `zh`) hardware-composited `1920×1080 @ 25 fps` NVR dashboard over RTSP (`rtsp://<board-ip>:8554/overview`) with live subtitles, per-stream tok/s & TTFT, dynamic N-core CPU bars, memory sparklines, and optional lossless `--record out.mp4` |
+| [`examples/06_multi_stream_hud_rtsp.py`](examples/06_multi_stream_hud_rtsp.py) | Standalone 1–8 stream (default 4, default `en`, switchable `zh`) hardware-composited `1920×1080 @ 25 fps` NVR dashboard over RTSP (`rtsp://<board-ip>:8554/overview`) with live subtitles, per-stream tok/s & TTFT, dynamic N-core CPU bars, memory sparklines, and optional lossless `--record out.mp4` |
+
+> **Note**: Python GStreamer examples use system `python3-gi`. Run examples `02`–`04` with `/usr/bin/python3` after `source gstreamer/setup_env.sh` (e.g., `/usr/bin/python3 gstreamer/examples/02_multi_stream_concurrent.py`). Example `06` supports both an activated `.venv` `python3` and `/usr/bin/python3`.
 
 ### Running Example 06 (Multi-Stream Live HUD RTSP)
 

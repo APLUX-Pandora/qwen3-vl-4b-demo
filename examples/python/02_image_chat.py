@@ -19,7 +19,7 @@ def main() -> None:
                 ],
             }
         ]
-        result = model.generate(messages, max_new_tokens=96, do_sample=False)
+        result = model.generate(messages, max_new_tokens=96, do_sample=True, temperature=0.7, top_p=0.8, top_k=20, repetition_penalty=1.0, presence_penalty=1.5)
         print(result.text)
 
 

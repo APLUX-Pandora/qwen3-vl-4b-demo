@@ -107,7 +107,7 @@ class HudSessionManager:
             "rtsp_url": f"rtsp://{detect_ip()}:{self.rtsp_port}/overview",
             "default_lang": "en",
             "default_streams": 4,
-            "max_streams": 4,
+            "max_streams": 8,
             "default_window": 10.0,
             "window_options": [5, 8, 10],
             "samples": self.available_samples(),
@@ -190,12 +190,12 @@ class HudSessionManager:
         avail_map = {x["file"]: x for x in avail}
         raw_inputs = body.get("inputs")
         if not raw_inputs:
-            n = max(1, min(4, int(body.get("streams", 4))))
+            n = max(1, min(8, int(body.get("streams", body.get("num_streams", 4)))))
             raw_inputs = [{"type": "sample", "value": avail[i % len(avail)]["file"]} for i in range(n)]
 
         resolved = []
         stream_objs = []
-        for idx, item in enumerate(raw_inputs[:4]):
+        for idx, item in enumerate(raw_inputs[:8]):
             kind = item.get("type", "sample")
             val = str(item.get("value", "")).strip()
             if kind == "sample":

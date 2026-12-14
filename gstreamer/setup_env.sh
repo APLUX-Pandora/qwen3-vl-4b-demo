@@ -8,10 +8,7 @@ _PANDORA_SDK_LIB="${_PANDORA_REPO_ROOT}/sdk/lib"
 _PANDORA_QNN_ROOT="${PANDORA_QNN_ROOT:-${_PANDORA_SDK_LIB}/qnn248}"
 
 _PANDORA_RT_DIR=""
-if command -v python3 >/dev/null 2>&1; then
-    _PANDORA_RT_DIR="$(python3 -c 'import os, pandora_runtime; print(os.path.dirname(pandora_runtime.__file__))' 2>/dev/null || true)"
-fi
-if [ -z "${_PANDORA_RT_DIR}" ] && [ -x "${_PANDORA_REPO_ROOT}/.venv/bin/python3" ]; then
+if [ -x "${_PANDORA_REPO_ROOT}/.venv/bin/python3" ]; then
     _PANDORA_RT_DIR="$("${_PANDORA_REPO_ROOT}/.venv/bin/python3" -c 'import os, pandora_runtime; print(os.path.dirname(pandora_runtime.__file__))' 2>/dev/null || true)"
 fi
 if [ -z "${_PANDORA_RT_DIR}" ]; then
@@ -22,6 +19,9 @@ if [ -z "${_PANDORA_RT_DIR}" ]; then
         fi
     done
     unset _PANDORA_RT_CAND
+fi
+if [ -z "${_PANDORA_RT_DIR}" ] && command -v python3 >/dev/null 2>&1; then
+    _PANDORA_RT_DIR="$(python3 -c 'import os, pandora_runtime; print(os.path.dirname(pandora_runtime.__file__))' 2>/dev/null || true)"
 fi
 
 export GST_PLUGIN_PATH="${_PANDORA_GST_DIR}/plugins${GST_PLUGIN_PATH:+:${GST_PLUGIN_PATH}}"

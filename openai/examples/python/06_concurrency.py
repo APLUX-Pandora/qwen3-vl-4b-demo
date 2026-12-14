@@ -20,14 +20,18 @@ def run_text_conversation():
             conversation=conv.id,
             input="Remember that the project codename is Orion. Reply OK.",
             max_output_tokens=16,
-            temperature=0,
+            temperature=1.0,
+            top_p=1.0,
+            extra_body={"top_k": 40, "repetition_penalty": 1.0, "presence_penalty": 2.0},
         )
         r2 = client.responses.create(
             model=MODEL_ID,
             conversation=conv.id,
             input="What is the project codename? One short sentence.",
             max_output_tokens=32,
-            temperature=0,
+            temperature=1.0,
+            top_p=1.0,
+            extra_body={"top_k": 40, "repetition_penalty": 1.0, "presence_penalty": 2.0},
         )
         cached = getattr(r2.usage.input_tokens_details, "cached_tokens", 0) if r2.usage else 0
         return r1.output_text, r2.output_text, cached
@@ -54,15 +58,23 @@ def run_video_conversation():
                 }
             ],
             max_output_tokens=64,
-            temperature=0,
-            extra_body={"video_options": {"sampling": "uniform", "max_frames": 8}},
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={
+                "top_k": 20,
+                "repetition_penalty": 1.0,
+                "presence_penalty": 1.5,
+                "video_options": {"sampling": "uniform", "max_frames": 8},
+            },
         )
         r2 = client.responses.create(
             model=MODEL_ID,
             conversation=conv.id,
             input="Is this indoors or outdoors? One sentence.",
             max_output_tokens=32,
-            temperature=0,
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={"top_k": 20, "repetition_penalty": 1.0, "presence_penalty": 1.5},
         )
         cached = getattr(r2.usage.input_tokens_details, "cached_tokens", 0) if r2.usage else 0
         return r1.output_text, r2.output_text, cached

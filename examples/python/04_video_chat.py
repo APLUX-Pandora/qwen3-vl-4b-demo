@@ -24,7 +24,7 @@ def main() -> None:
                 ],
             }
         ]
-        full_result = model.generate(full_messages, max_new_tokens=96, do_sample=False)
+        full_result = model.generate(full_messages, max_new_tokens=96, do_sample=True, temperature=0.7, top_p=0.8, top_k=20, repetition_penalty=1.0, presence_penalty=1.5)
         print("Full video answer:", full_result.text)
         print(
             f"[stats] video_preprocess_ms={full_result.statistics['video_preprocess_ms']:.1f} "
@@ -58,7 +58,13 @@ def main() -> None:
             raise RuntimeError("Sliced video prompt does not fit in context window")
 
         slice_result = model.generate(
-            slice_messages, video_options=opts, max_new_tokens=64, do_sample=False
+            slice_messages, video_options=opts, max_new_tokens=64,
+            do_sample=True,
+            temperature=0.7,
+            top_p=0.8,
+            top_k=20,
+            repetition_penalty=1.0,
+            presence_penalty=1.5,
         )
         print("Sliced segment answer:", slice_result.text)
 

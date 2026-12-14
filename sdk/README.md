@@ -37,6 +37,12 @@ with LanguageModel.from_pretrained("models") as model:
             ],
         }],
         max_new_tokens=64,
+        do_sample=True,
+        temperature=0.7,
+        top_p=0.8,
+        top_k=20,
+        repetition_penalty=1.0,
+        presence_penalty=1.5,
         video_options={"sampling": "fps", "fps": 1.0, "max_frames": 8},
     )
     print(result.text)

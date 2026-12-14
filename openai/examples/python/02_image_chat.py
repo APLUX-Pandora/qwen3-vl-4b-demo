@@ -27,7 +27,10 @@ def main() -> None:
             }
         ],
         max_tokens=96,
-        temperature=0,
+        temperature=0.7,
+        top_p=0.8,
+        presence_penalty=1.5,
+        extra_body={"top_k": 20, "repetition_penalty": 1.0},
     )
     print(resp.choices[0].message.content)
 

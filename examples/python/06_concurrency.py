@@ -17,13 +17,23 @@ def main() -> None:
                     [{"role": "user", "content": "Remember that the project codename is Orion. Reply OK."}],
                     past_key_values=cache,
                     max_new_tokens=16,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=1.0,
+                    top_p=1.0,
+                    top_k=40,
+                    repetition_penalty=1.0,
+                    presence_penalty=2.0,
                 )
                 r2 = model.generate(
                     [{"role": "user", "content": "What is the project codename? One short sentence."}],
                     past_key_values=cache,
                     max_new_tokens=32,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=1.0,
+                    top_p=1.0,
+                    top_k=40,
+                    repetition_penalty=1.0,
+                    presence_penalty=2.0,
                 )
                 return r1.text, r2.text, r2.statistics["cached_tokens"]
 
@@ -42,13 +52,23 @@ def main() -> None:
                     past_key_values=cache,
                     video_options={"sampling": "uniform", "max_frames": 8},
                     max_new_tokens=128,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=0.7,
+                    top_p=0.8,
+                    top_k=20,
+                    repetition_penalty=1.0,
+                    presence_penalty=1.5,
                 )
                 r2 = model.generate(
                     [{"role": "user", "content": "Is this indoors or outdoors? One sentence."}],
                     past_key_values=cache,
                     max_new_tokens=32,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=0.7,
+                    top_p=0.8,
+                    top_k=20,
+                    repetition_penalty=1.0,
+                    presence_penalty=1.5,
                 )
                 return r1.text, r2.text, r2.statistics["cached_tokens"]
 

@@ -19,6 +19,7 @@
 | `max-concurrency` | uint | `2` | `1–8` | Launch | Concurrent KV slots shared across streams |
 | `performance-mode` | string | `"burst"` | `burst` / `sustained_high_performance` / `high_performance` / `balanced` / `low_balanced` / `high_power_saver` / `power_saver` / `low_power_saver` / `extreme_power_saver` / `system_settings` | Launch | QNN NPU performance profile |
 | `priority` | string | `"normal"` | `low` / `normal` / `normal_high` / `high` | Launch | QNN NPU priority |
+| `device-id` | uint | `0` | `0+` | Launch | Target NPU device ID (`0` by default; `0` or `1` on dual-NPU QCS9075/IQ9) |
 | `async-init` | boolean | `true` | `true`/`false` | Launch | Enable Genie async context initialization |
 | `trigger-mode` | string | `"external"` | `external` / `periodic` / `both` | Live | Trigger source policy (`IDLE` runs 0% NPU) |
 | `trigger-socket` | string | `""` | Unix socket path | Launch | Unix Domain Socket path for cross-process YOLO/app triggers |
@@ -30,6 +31,12 @@
 | `prompt` | string | `"Describe what happens in this video concisely."` | UTF-8 | Live | Default user prompt for streams without a per-stream override |
 | `system-prompt` | string | `""` | UTF-8 | Live | Optional system prompt |
 | `max-new-tokens` | uint | `96` | `1–1024` | Live | Maximum generated tokens per trigger |
+| `do-sample` | boolean | `true` | `true`/`false` | Live | Enable sampling (defaults to official Qwen3-VL-4B VL recommended profile; unlike the SDK/HTTP API which default to greedy when omitted) |
+| `temperature` | double | `0.7` | `0.0–10.0` | Live | Sampling temperature when `do-sample=true` (official VL recommended: `0.7`) |
+| `top-p` | double | `0.8` | `0.0–1.0` | Live | Nucleus sampling `top-p` when `do-sample=true` (official VL recommended: `0.8`) |
+| `top-k` | int | `20` | `0–100000` | Live | Top-k sampling when `do-sample=true` (`0`=disabled; official VL recommended: `20`) |
+| `repetition-penalty` | double | `1.0` | `0.01–10.0` | Live | Repetition penalty (`>0`; official VL recommended: `1.0`) |
+| `presence-penalty` | double | `1.5` | `-2.0–2.0` | Live | Presence penalty in `[-2.0, 2.0]` to prevent repetition (official VL recommended: `1.5`) |
 | `attach-meta` | boolean | `true` | `true`/`false` | Live | Deliver live subtitles to downstream `pandoraoverlay` |
 | `post-messages` | boolean | `true` | `true`/`false` | Live | Post `pandora-vlm-delta` / `pandora-vlm-result` on `GstBus` |
 | `text-ttl-seconds` | double | `15.0` | `0–3600` | Live | Seconds to keep finished subtitle on screen (`0`=forever) |

@@ -31,7 +31,12 @@ def main() -> None:
                     past_key_values=cache,
                     video_options={"sampling": "uniform", "max_frames": 8},
                     max_new_tokens=128,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=0.7,
+                    top_p=0.8,
+                    top_k=20,
+                    repetition_penalty=1.0,
+                    presence_penalty=1.5,
                 )
                 print("Video Turn 1:", r1.text)
                 snap_info = cache.save(snap_dir)
@@ -42,7 +47,12 @@ def main() -> None:
                     [{"role": "user", "content": "Is this scene indoors or outdoors? Answer in one sentence."}],
                     past_key_values=restored,
                     max_new_tokens=48,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=0.7,
+                    top_p=0.8,
+                    top_k=20,
+                    repetition_penalty=1.0,
+                    presence_penalty=1.5,
                 )
                 print(
                     f"Video Turn 2 (restored, cached_tokens={r2.statistics['cached_tokens']}):",
@@ -55,7 +65,12 @@ def main() -> None:
                     [{"role": "user", "content": "Remember that my favorite city is Chengdu. Reply OK."}],
                     past_key_values=cache,
                     max_new_tokens=16,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=1.0,
+                    top_p=1.0,
+                    top_k=40,
+                    repetition_penalty=1.0,
+                    presence_penalty=2.0,
                 )
                 print("Context Turn 1:", t1.text, "| cache:", cache.query())
 
@@ -63,7 +78,12 @@ def main() -> None:
                     [{"role": "user", "content": "What is my favorite city?"}],
                     past_key_values=cache,
                     max_new_tokens=24,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=1.0,
+                    top_p=1.0,
+                    top_k=40,
+                    repetition_penalty=1.0,
+                    presence_penalty=2.0,
                 )
                 print("Context Turn 2:", t2.text, "| cache:", cache.query())
 
@@ -74,7 +94,12 @@ def main() -> None:
                     [{"role": "user", "content": "What is my favorite city?"}],
                     past_key_values=cache,
                     max_new_tokens=24,
-                    do_sample=False,
+                    do_sample=True,
+                    temperature=1.0,
+                    top_p=1.0,
+                    top_k=40,
+                    repetition_penalty=1.0,
+                    presence_penalty=2.0,
                 )
                 print("After reset Turn 1:", t3.text)
     finally:

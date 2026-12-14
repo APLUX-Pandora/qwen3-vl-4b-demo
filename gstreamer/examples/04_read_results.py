@@ -35,7 +35,7 @@ def main():
 
     profile = _load_profile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "basics", "profile.sh"))
     Gst.init(None)
-    desc = 'filesrc location="{video}" ! qtdemux ! h264parse ! {dec} ! {caps} ! pandoraqwen3vl name=vlm model="{model}" trigger-mode=periodic interval-seconds=5.0 window-seconds=3.0 sample-fps=2.0 max-new-tokens=48 ! fakesink sync=true'.format(video=args.video, model=args.model, dec=profile["H264_DEC"], caps=profile["HW_CAPS"])
+    desc = 'filesrc location="{video}" ! qtdemux ! h264parse ! {dec} ! {caps} ! pandoraqwen3vl name=vlm model="{model}" trigger-mode=periodic interval-seconds=5.0 window-seconds=3.0 sample-fps=2.0 max-new-tokens=48 do-sample=true temperature=0.7 top-p=0.8 top-k=20 repetition-penalty=1.0 presence-penalty=1.5 ! fakesink sync=true'.format(video=args.video, model=args.model, dec=profile["H264_DEC"], caps=profile["HW_CAPS"])
     pipe = Gst.parse_launch(desc)
     loop = GLib.MainLoop()
     had_error = False

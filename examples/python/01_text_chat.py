@@ -17,7 +17,7 @@ def main() -> None:
         messages = [
             {"role": "user", "content": "What is the capital of France? Answer in one short sentence."}
         ]
-        with model.generate_stream(messages, max_new_tokens=64, do_sample=False) as stream:
+        with model.generate_stream(messages, max_new_tokens=64, do_sample=True, temperature=1.0, top_p=1.0, top_k=40, repetition_penalty=1.0, presence_penalty=2.0) as stream:
             for update in stream:
                 if update.delta:
                     print(update.delta, end="", flush=True)
