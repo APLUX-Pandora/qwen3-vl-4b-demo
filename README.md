@@ -84,13 +84,12 @@ with LanguageModel.from_pretrained("models") as model:
     print(result.text)
 ```
 
-The Python SDK and OpenAI HTTP API use universal greedy decoding when sampling parameters are omitted (`do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, unlimited `max_new_tokens`). For recommended generation quality and repetition avoidance, pass the official Qwen3-VL-4B sampling profiles below (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`). The OpenAI Web UI automatically switches between the VL and Text-only presets based on session modality, bundled examples pass the matching profile explicitly, and the GStreamer plugin/demos default to the VL profile:
+Omitting sampling parameters defaults to greedy decoding. Recommended sampling profiles (from `models.json`):
 
-| Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |
-| --- | --- | --- | --- | --- | --- | --- |
-| SDK / HTTP API default (omitted) | `False` (greedy) | `1.0` | `1.0` | `0` | `1.0` | `0.0` |
-| Official recommended — Vision-Language (VL, Demo/Web/GStreamer default) | `True` | `0.7` | `0.8` | `20` | `1.0` | `1.5` |
-| Official recommended — Text-only | `True` | `1.0` | `1.0` | `40` | `1.0` | `2.0` |
+| Mode | `do_sample` | `temperature` | `top_p` | `top_k` | `presence_penalty` |
+| --- | --- | --- | --- | --- | --- |
+| Vision-Language (VL) | `True` | `0.7` | `0.8` | `20` | `1.5` |
+| Text-only | `True` | `1.0` | `1.0` | `40` | `2.0` |
 
 More in the [Python API](sdk/PYTHON_API.md), [Video options](docs/VIDEO_OPTIONS.md), and [examples](examples/README.md).
 
