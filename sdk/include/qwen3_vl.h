@@ -33,6 +33,12 @@ typedef enum qwen3_vl_status {
 } qwen3_vl_status_t;
 
 typedef int (*qwen3_vl_token_cb)(const char* utf8_delta, size_t bytes, int is_final, void* user_data);
+/* Structured streaming event callback: receives UTF-8 JSON objects:
+ *   {"type":"text_delta","delta":"..."}
+ *   {"type":"tool_call_delta","index":0,"id":"call_...","name":"...","arguments":"..."}
+ *   {"type":"done","finish_reason":"stop|tool_calls|length|cancelled"}
+ * Return 0 to continue, non-zero to cancel. */
+typedef int (*qwen3_vl_event_cb)(const char* event_json, size_t bytes, void* user_data);
 
 /* Last error message for current thread (never NULL). */
 QWEN3_VL_API const char* qwen3_vl_last_error(void);
@@ -112,6 +118,13 @@ QWEN3_VL_API qwen3_vl_status_t qwen3_vl_request_submit(qwen3_vl_model_t* model,
                                           qwen3_vl_token_cb on_token,
                                           void* user_data,
                                           qwen3_vl_request_t** out_request);
+/* v2 submit with structured JSON streaming events (supports tools, tool_choice, response_format). */
+QWEN3_VL_API qwen3_vl_status_t qwen3_vl_request_submit_v2(qwen3_vl_model_t* model,
+                                             qwen3_vl_cache_t* cache,
+                                             const char* request_json,
+                                             qwen3_vl_event_cb on_event,
+                                             void* user_data,
+                                             qwen3_vl_request_t** out_request);
 QWEN3_VL_API void qwen3_vl_request_cancel(qwen3_vl_request_t* request);
 QWEN3_VL_API qwen3_vl_status_t qwen3_vl_request_wait(qwen3_vl_request_t* request, char** out_result_json);
 QWEN3_VL_API void qwen3_vl_request_destroy(qwen3_vl_request_t* request);

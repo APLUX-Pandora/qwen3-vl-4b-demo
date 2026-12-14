@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 TOKEN_CB_TYPE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_void_p)
+EVENT_CB_TYPE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p)
 
 
 def _find_library(explicit: str | None = None) -> str:
@@ -102,6 +103,9 @@ def load_library(path: str | None = None) -> ctypes.CDLL:
 
     lib.qwen3_vl_request_submit.argtypes = [c_vp, c_vp, c_cp, TOKEN_CB_TYPE, c_vp, ctypes.POINTER(c_vp)]
     lib.qwen3_vl_request_submit.restype = c_int
+
+    lib.qwen3_vl_request_submit_v2.argtypes = [c_vp, c_vp, c_cp, EVENT_CB_TYPE, c_vp, ctypes.POINTER(c_vp)]
+    lib.qwen3_vl_request_submit_v2.restype = c_int
 
     lib.qwen3_vl_request_cancel.argtypes = [c_vp]
     lib.qwen3_vl_request_cancel.restype = None

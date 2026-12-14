@@ -14,7 +14,7 @@ import numpy as np
 
 from ._cache import DynamicCache
 from ._errors import BusyError, ClosedError, InputError, UnsupportedFeatureError, raise_for_status
-from ._native import TOKEN_CB_TYPE, consume_json_string, last_error, load_library
+from ._native import EVENT_CB_TYPE, consume_json_string, last_error, load_library
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,7 @@ class GenerationUpdate:
     thinking_delta: str = ""
     thinking: str = ""
     audio_delta: Any = None
+    tool_call_deltas: tuple[Mapping[str, Any], ...] = ()
     finish_reason: str | None = None
 
 
@@ -32,6 +33,7 @@ class GenerationResult:
     text: str
     thinking: str = ""
     audio: Any = None
+    tool_calls: tuple[Mapping[str, Any], ...] = ()
     finish_reason: str = "stop"
     statistics: Mapping[str, Any] = MappingProxyType({})
 
@@ -69,10 +71,43 @@ def _normalize_messages(messages: Any) -> list[dict[str, Any]]:
             raise InputError("Each message must be a mapping with 'role' and 'content'")
         role = msg.get("role")
         content = msg.get("content")
-        if not isinstance(role, str) or content is None:
-            raise InputError("Each message requires string 'role' and 'content'")
-        if isinstance(content, str):
-            out.append({"role": role, "content": content})
+        tool_calls = msg.get("tool_calls")
+        if not isinstance(role, str):
+            raise InputError("Each message requires string 'role'")
+        entry: dict[str, Any] = {"role": role}
+        if role == "tool" and msg.get("tool_call_id") is not None:
+            entry["tool_call_id"] = str(msg["tool_call_id"])
+        if tool_calls is not None:
+            if not isinstance(tool_calls, (list, tuple)):
+                raise InputError("message 'tool_calls' must be a list or None")
+            norm_tcs = []
+            for tc in tool_calls:
+                if isinstance(tc, Mapping):
+                    if "function" in tc and isinstance(tc["function"], Mapping):
+                        cp = dict(tc)
+                        cp["function"] = dict(tc["function"])
+                        norm_tcs.append(cp)
+                    elif "name" in tc:
+                        norm_tcs.append({
+                            "id": str(tc.get("id") or ""),
+                            "type": "function",
+                            "function": {
+                                "name": str(tc["name"]),
+                                "arguments": tc.get("arguments", "{}"),
+                            },
+                        })
+                    else:
+                        norm_tcs.append(dict(tc))
+                else:
+                    norm_tcs.append(tc)
+            entry["tool_calls"] = norm_tcs
+        if content is None:
+            if role == "assistant" and tool_calls:
+                entry["content"] = ""
+            else:
+                raise InputError("Each message requires string 'role' and 'content'")
+        elif isinstance(content, str):
+            entry["content"] = content
         elif isinstance(content, (list, tuple)):
             parts = []
             for item in content:
@@ -83,9 +118,10 @@ def _normalize_messages(messages: Any) -> list[dict[str, Any]]:
                     if media_key in cp and isinstance(cp[media_key], os.PathLike):
                         cp[media_key] = os.fspath(cp[media_key])
                 parts.append(cp)
-            out.append({"role": role, "content": parts})
+            entry["content"] = parts
         else:
             raise InputError("Message 'content' must be a string or list of parts")
+        out.append(entry)
     return out
 
 
@@ -104,6 +140,10 @@ def _build_request_dict(
     thinking: bool = False,
     return_audio: bool = False,
     video_options: Mapping[str, Any] | None = None,
+    tools: Any = None,
+    tool_choice: Any = None,
+    parallel_tool_calls: bool | None = None,
+    response_format: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not isinstance(thinking, bool):
         raise InputError("thinking must be a bool")
@@ -141,6 +181,18 @@ def _build_request_dict(
         payload["seed"] = seed
     if video_options is not None:
         payload["video_options"] = dict(video_options)
+    if tools is not None:
+        if not isinstance(tools, (list, tuple)):
+            raise InputError("tools must be a list or None")
+        payload["tools"] = list(tools)
+    if tool_choice is not None:
+        payload["tool_choice"] = dict(tool_choice) if isinstance(tool_choice, Mapping) else tool_choice
+    if parallel_tool_calls is not None:
+        payload["parallel_tool_calls"] = parallel_tool_calls
+    if response_format is not None:
+        if not isinstance(response_format, Mapping):
+            raise InputError("response_format must be a mapping or None")
+        payload["response_format"] = dict(response_format)
     return payload
 
 
@@ -192,10 +244,22 @@ class GenerationStream:
             if st != 0:
                 raise_for_status(st, err_msg)
             data = json.loads(consume_json_string(self._model._lib, out))
+            raw_tcs = data.get("tool_calls", [])
+            flat_tcs = []
+            for tc in raw_tcs:
+                if isinstance(tc, dict) and "function" in tc and isinstance(tc["function"], dict):
+                    flat_tcs.append({
+                        "id": tc.get("id", ""),
+                        "name": tc["function"].get("name", ""),
+                        "arguments": tc["function"].get("arguments", "{}"),
+                    })
+                else:
+                    flat_tcs.append(tc)
             self._result = GenerationResult(
                 text=data.get("text", ""),
                 thinking=data.get("thinking", ""),
                 audio=None,
+                tool_calls=_freeze(flat_tcs),
                 finish_reason=data.get("finish_reason", "stop"),
                 statistics=_freeze(data.get("statistics", {})),
             )
@@ -217,8 +281,29 @@ class GenerationStream:
             item = self._queue.get()
             if item is None:
                 break
-            self._text += item
-            yield GenerationUpdate(delta=item, text=self._text, finish_reason=None)
+            if isinstance(item, dict):
+                ev_type = item.get("type")
+                if ev_type == "text_delta":
+                    delta = item.get("delta", "")
+                    if delta:
+                        self._text += delta
+                        yield GenerationUpdate(delta=delta, text=self._text, finish_reason=None)
+                elif ev_type == "tool_call_delta":
+                    tc_delta = {
+                        "index": item.get("index", 0),
+                        "id": item.get("id", ""),
+                        "name": item.get("name", ""),
+                        "arguments": item.get("arguments", ""),
+                    }
+                    yield GenerationUpdate(
+                        delta="",
+                        text=self._text,
+                        tool_call_deltas=(_freeze(tc_delta),),
+                        finish_reason=None,
+                    )
+            else:
+                self._text += item
+                yield GenerationUpdate(delta=item, text=self._text, finish_reason=None)
         self._finish()
         if self._result is None:
             if self._error is not None:
@@ -441,6 +526,10 @@ class LanguageModel:
         past_key_values: DynamicCache | None = None,
         max_new_tokens: int | None = None,
         video_options: Mapping[str, Any] | None = None,
+        tools: Any = None,
+        tool_choice: Any = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Compute exact token budget without decoding video pixels or mutating cache."""
         self._ensure_open()
@@ -462,6 +551,10 @@ class LanguageModel:
             thinking=thinking,
             return_audio=return_audio,
             video_options=video_options,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
         out = ctypes.c_void_p()
         st = self._lib.qwen3_vl_count_tokens(
@@ -487,6 +580,10 @@ class LanguageModel:
         return_audio: bool = False,
         past_key_values: DynamicCache | None = None,
         video_options: Mapping[str, Any] | None = None,
+        tools: Any = None,
+        tool_choice: Any = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: Mapping[str, Any] | None = None,
     ) -> GenerationStream:
         self._ensure_open()
         cache_h = None
@@ -509,21 +606,26 @@ class LanguageModel:
             thinking=thinking,
             return_audio=return_audio,
             video_options=video_options,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
 
-        delta_q: queue.Queue[str | None] = queue.Queue()
+        delta_q: queue.Queue[Any] = queue.Queue()
 
-        def _on_token(raw_ptr: bytes, size: int, is_final: int, _ud: int) -> int:
-            if is_final:
-                delta_q.put(None)
-                return 0
+        def _on_event(raw_ptr: bytes, size: int, _ud: int) -> int:
             if size > 0 and raw_ptr:
-                delta_q.put(raw_ptr[:size].decode("utf-8", errors="replace"))
+                ev = json.loads(raw_ptr[:size].decode("utf-8", errors="replace"))
+                if ev.get("type") == "done":
+                    delta_q.put(None)
+                else:
+                    delta_q.put(ev)
             return 0
 
-        cb = TOKEN_CB_TYPE(_on_token)
+        cb = EVENT_CB_TYPE(_on_event)
         req_h = ctypes.c_void_p()
-        st = self._lib.qwen3_vl_request_submit(
+        st = self._lib.qwen3_vl_request_submit_v2(
             self._handle,
             cache_h,
             json.dumps(payload).encode("utf-8"),
@@ -551,6 +653,10 @@ class LanguageModel:
         return_audio: bool = False,
         past_key_values: DynamicCache | None = None,
         video_options: Mapping[str, Any] | None = None,
+        tools: Any = None,
+        tool_choice: Any = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: Mapping[str, Any] | None = None,
     ) -> GenerationResult:
         with self.generate_stream(
             messages,
@@ -567,6 +673,10 @@ class LanguageModel:
             return_audio=return_audio,
             past_key_values=past_key_values,
             video_options=video_options,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         ) as stream:
             for _ in stream:
                 pass

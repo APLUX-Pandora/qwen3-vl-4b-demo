@@ -9,6 +9,7 @@
 | [python/04_video_chat.py](python/04_video_chat.py) | Video understanding, `inspect_video`, `preprocess_video`, `count_tokens`, and time-sliced `video_options` |
 | [python/05_multi_turn.py](python/05_multi_turn.py) | Multi-turn `DynamicCache` reuse, `save()` / `DynamicCache.load()`, `cache.query()`, and `cache.reset()` |
 | [python/06_concurrency.py](python/06_concurrency.py) | Concurrent text and video sessions with isolated `DynamicCache`s (`max_concurrency=4`) |
+| [python/07_tool_calling.py](python/07_tool_calling.py) | Two-turn tool calling with `DynamicCache` reuse (`role="tool"`) and `response_format=json_schema` structured output |
 
 ## Before you run
 
@@ -102,4 +103,29 @@ Example output:
   turn2(cached=22)='Orion.'
 [Video session] turn1='A man in a blue shirt and cap is seen approaching a door, while a masked intruder sneaks into a house, and a technician walks through a server room with a laptop.'
   turn2(cached=811)='The video shows both indoor and outdoor scenes, including a house entrance and a server room.'
+```
+
+### 07_tool_calling.py
+
+Run a two-turn tool-calling loop with `DynamicCache` KV reuse (`tool_calls` → `role="tool"`) followed by grammar-constrained `response_format=json_schema` structured output:
+
+```bash
+python examples/python/07_tool_calling.py
+```
+
+Example output:
+
+```text
+=== 1. Two-turn Tool Calling (DynamicCache) ===
+Round 1 finish_reason: tool_calls
+Tool call: get_weather({"city":"Beijing"}) [id=call_90a1b2c30001]
+Round 2 answer: The weather in Beijing right now is sunny with a temperature of 18°C.
+Round 2 cached_tokens: 166
+
+=== 2. Structured Output (response_format=json_schema) ===
+JSON output: {
+  "city": "Beijing",
+  "sunny": true,
+  "temp_c": 18
+}
 ```

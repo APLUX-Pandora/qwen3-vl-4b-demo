@@ -39,14 +39,14 @@ LanguageModel.from_pretrained(
 - `model.generate(messages, ...)` / `model.generate_stream(messages, ...)`: Synchronous and streaming text/image/video generation.
 - `model.inspect_video(path) -> dict`: Fast container probe (`<20 ms`, no pixel decode) returning `format`, `codec`, `width`, `height`, `fps`, `duration_s`, `frame_count`, `has_audio`, `size_bytes`, `keyframes`.
 - `model.preprocess_video(path, *, video_options=None, include_frames=False) -> VideoPreprocessResult`: Native video planning and decoding without running ViT/LM, returning `frame_indices`, `frame_timestamps_s`, `frame_count`, `visual_units`, `estimated_video_tokens`, `statistics`, and (when `include_frames=True`) RGB8 `numpy.ndarray` frames sized to the matched aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`).
-- `model.count_tokens(messages, *, video_options=None, past_key_values=None, max_new_tokens=None) -> dict`: Computes exact `input_tokens`, `video_frames`, `video_tokens`, and `fits` without decoding pixels.
+- `model.count_tokens(messages, *, video_options=None, past_key_values=None, max_new_tokens=None, tools=None) -> dict`: Computes exact `input_tokens` (including tool definitions when `tools` is supplied), `video_frames`, `video_tokens`, and `fits` without decoding pixels.
 
 ## Parameters
 
 ### Generation parameters
 
 - **SDK defaults (when omitted or `None`)**: Universal Pandora LM greedy defaults — `do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, `frequency_penalty=0.0`, `seed=42`, unlimited output length (`max_new_tokens=None`).
-- **Supported parameters**: `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`.
+- **Supported parameters**: `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`.
 - **Official Qwen3-VL-4B recommended sampling** (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`): Pass the matching profile explicitly for best generation quality and repetition avoidance (OpenAI Web UI automatically switches between VL and Text-only presets per session modality; bundled examples pass VL for image/video and Text-only for text-only sessions; GStreamer plugin/demos default to VL):
 
 | Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |
@@ -91,9 +91,23 @@ Pass `video_options` to `generate()`, `generate_stream()`, `count_tokens()`, or 
 
 Parameters belonging to Mage-VL Codec mode (`target_canvases`, `group_size`, `images_per_group`) raise `UnsupportedFeatureError`. Every call is stateless with respect to `video_options`.
 
+### Tool calling & structured output
+
+`model.capabilities` advertises `tools: True`, `parallel_tool_calls: True`, `tool_format: "qwen3"`, and `response_format: ["text", "json_object", "json_schema"]`.
+
+| Parameter | Type | Default | Behavior |
+| --- | --- | --- | --- |
+| `tools` | `list[dict] \| None` | `None` | OpenAI-compatible function tool definitions (`[{"type": "function", "function": {"name", "description", "parameters"}}]`). |
+| `tool_choice` | `str \| dict \| None` | `"auto"` | `"auto"`, `"none"`, `"required"`, or `{"type": "function", "function": {"name": "..."}}`. |
+| `parallel_tool_calls` | `bool` | `True` | When `False`, grammar-constrained decoding stops immediately after the first tool call. |
+| `response_format` | `dict \| None` | `None` | `{"type": "text"}`, `{"type": "json_object"}`, or `{"type": "json_schema", "json_schema": {"name": "...", "schema": {...}}}` (grammar-constrained JSON output). |
+
+- **Tool responses**: Pass tool execution results back in subsequent turns with `{"role": "tool", "tool_call_id": call["id"], "name": call["name"], "content": "..."}`. When using a `DynamicCache`, a `finish_reason == "tool_calls"` turn commits its KV state so the follow-up `role="tool"` turn reuses the prefix cache (`cached_tokens > 0`).
+- **Results**: `GenerationResult.tool_calls` returns a list of flat dicts `[{"id": str, "name": str, "arguments": str}]` (empty list when no tool was called) with `finish_reason == "tool_calls"`. `GenerationUpdate.tool_call_deltas` yields streaming deltas `[{"index", "id", "name", "arguments"}]`.
+
 ## Results and cleanup
 
-`generate()` returns a `GenerationResult` with `.text`, `.thinking`, `.audio`, `.finish_reason`, and `.statistics` (including `lm_ttft_ms`, `prefill_ms`, `decode_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `video_preprocess_ms`, `vision_host_ms`, `vision_ms`, `context_tokens`, `generated_tokens`, and `total_native_request_ms`).
+`generate()` returns a `GenerationResult` with `.text`, `.thinking`, `.tool_calls`, `.audio`, `.finish_reason`, and `.statistics` (including `lm_ttft_ms`, `prefill_ms`, `decode_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `video_preprocess_ms`, `vision_host_ms`, `vision_ms`, `context_tokens`, `generated_tokens`, and `total_native_request_ms`).
 
 ### Errors
 

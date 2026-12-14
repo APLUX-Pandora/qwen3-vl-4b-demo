@@ -30,7 +30,7 @@ qwen3_vl_model_open -> qwen3_vl_cache_create -> qwen3_vl_request_submit -> qwen3
 | `qwen3_vl_model_open(model_dir, options_json, &model)` | Open model with default Runtime (`max_concurrency`, `async_init`, `video_decode_workers`) | `qwen3_vl_status_t` |
 | `qwen3_vl_model_open_with_runtime(model_dir, options_json, runtime, &model)` | Open model bound to an explicit `pandora_runtime_t*` handle (or `NULL` for default) | `qwen3_vl_status_t` |
 | `qwen3_vl_last_error()` | Return thread-local diagnostic message for the last failed call | `const char*` |
-| `qwen3_vl_model_query(model, &caps_json)` | Query capabilities JSON (`video_preprocessing`, `max_concurrency`, `cache_snapshot`) | `qwen3_vl_status_t` |
+| `qwen3_vl_model_query(model, &caps_json)` | Query capabilities JSON (`video_preprocessing`, `max_concurrency`, `cache_snapshot`, `tools`, `parallel_tool_calls`, `tool_format`, `response_format`) | `qwen3_vl_status_t` |
 | `qwen3_vl_model_close(model)` | Release model resources | `void` |
 | `qwen3_vl_inspect_video(model, video_path, &meta_json)` | Probe MP4/MOV metadata without pixel decoding | `qwen3_vl_status_t` |
 | `qwen3_vl_preprocess_video(model, video_path, video_options_json, include_frames, &meta_json, &rgb_buf, &rgb_bytes)` | Decode planned RGB8 frames via the native video decoder | `qwen3_vl_status_t` |
@@ -38,10 +38,12 @@ qwen3_vl_model_open -> qwen3_vl_cache_create -> qwen3_vl_request_submit -> qwen3
 | `qwen3_vl_cache_create` / `qwen3_vl_cache_destroy` | Create / destroy a `DynamicCache` KV lease | `qwen3_vl_status_t` / `void` |
 | `qwen3_vl_cache_query` / `qwen3_vl_cache_reset` | Query `system_tokens`/`turn_tokens` or reset KV cache | `qwen3_vl_status_t` |
 | `qwen3_vl_cache_save` / `qwen3_vl_cache_load` | Save / restore atomic KV snapshot directory | `qwen3_vl_status_t` |
-| `qwen3_vl_request_submit` / `qwen3_vl_request_wait` / `qwen3_vl_request_cancel` / `qwen3_vl_request_destroy` | Async streaming inference (K=1 & K>=2) | `qwen3_vl_status_t` / `void` |
+| `qwen3_vl_request_submit` / `qwen3_vl_request_submit_v2` / `qwen3_vl_request_wait` / `qwen3_vl_request_cancel` / `qwen3_vl_request_destroy` | Async streaming inference (`_v2` adds structured `qwen3_vl_event_cb` for `text_delta` / `reasoning_delta` / `tool_call_delta`; K=1 & K>=2) | `qwen3_vl_status_t` / `void` |
 | `qwen3_vl_free_string` / `qwen3_vl_free_buffer` | Free library-allocated strings and frame buffers | `void` |
 
 **System prompt:** The default system prompt is `""` (empty string; reported in `qwen3_vl_model_query` as `default_system_prompt`). To customize it, pass a leading `{"role": "system", "content": "..."}` (or `"developer"`) entry in the `messages` array of `request_json` on the first turn of a conversation. Leading/trailing whitespace is trimmed and template control tokens are rejected with `QWEN3_VL_ERR_INPUT`.
+
+**Tool calling & structured output:** `request_json` optionally accepts `tools`, `tool_choice` (`"auto"` / `"none"` / `"required"` / function selector), `parallel_tool_calls` (`bool`), and `response_format` (`text` / `json_object` / `json_schema`). `messages` accepts `role="tool"` entries and `assistant.tool_calls` (both flat and OpenAI-nested formats). Use `qwen3_vl_request_submit_v2` with `qwen3_vl_event_cb` to receive structured `tool_call_delta` JSON events during streaming; `out_result_json` includes `"tool_calls"` and `"finish_reason": "tool_calls"`. The legacy `qwen3_vl_request_submit` entry point remains 100% backward-compatible.
 
 ## Error codes
 

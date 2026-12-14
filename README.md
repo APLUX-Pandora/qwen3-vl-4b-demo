@@ -1,6 +1,6 @@
 # Qwen3-VL-4B
 
-Qwen3-VL-4B answers questions about text, images, offline videos, and live hardware-decoded video streams on a Qualcomm NPU (with 8192-token Multi-CL context, 5-bucket aspect-ratio vision encoder, 3-layer DeepStack injection, `DynamicCache` KV persistence/reset, and multi-concurrency).
+Qwen3-VL-4B answers questions about text, images, offline videos, and live hardware-decoded video streams on a Qualcomm NPU (with 8192-token Multi-CL context, 5-bucket aspect-ratio vision encoder, 3-layer DeepStack injection, `DynamicCache` KV persistence/reset, multi-concurrency, native tool calling, and JSON Schema structured output).
 
 ## 1. Install
 
@@ -139,7 +139,7 @@ resp = client.chat.completions.create(
 print(resp.choices[0].message.content)
 ```
 
-See [openai/README.md](openai/README.md) and [openai/HTTP_API.md](openai/HTTP_API.md) for image/video uploads, `video_options`, and concurrency examples.
+See [openai/README.md](openai/README.md) and [openai/HTTP_API.md](openai/HTTP_API.md) for image/video uploads, `video_options`, tool calling, structured output, and concurrency examples.
 
 ## 6. GStreamer
 

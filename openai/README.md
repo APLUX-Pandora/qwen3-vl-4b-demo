@@ -45,6 +45,7 @@ Run them the same way as `01_text_chat.py`.
 | [python/04_video_chat.py](examples/python/04_video_chat.py) | Upload MP4 via `/v1/files`, stream video Q&A, explicit `video_options` time slicing, and unsupported option 400 check |
 | [python/05_multi_turn.py](examples/python/05_multi_turn.py) | Multi-turn video conversation with server-side KV persistence, `/context` inspection, and `/reset` |
 | [python/06_concurrency.py](examples/python/06_concurrency.py) | Concurrent text and video conversations (start server with `--max-concurrency 4`) |
+| [python/07_tool_calling.py](examples/python/07_tool_calling.py) | Two-turn tool calling (`tools` + `role="tool"`) and `response_format=json_schema` structured output |
 | [curl/text_chat.sh](examples/curl/text_chat.sh) | Text chat with curl |
 
 ## Video input & `video_options`
@@ -63,6 +64,13 @@ Pass optional `video_options` in the request body (identical schema & defaults t
 
 Unsupported keys (such as `target_canvases`) return `HTTP 400 unsupported_parameter`.
 See [Video Preprocessing Options (`VIDEO_OPTIONS.md`)](../docs/VIDEO_OPTIONS.md) for full parameter ranges.
+
+## Tool calling & structured output
+
+`/v1/chat/completions` and `/v1/responses` (both non-streaming and `stream=true` SSE) support `tools`, `tool_choice` (`"auto"`, `"none"`, `"required"`, or a specific function), `parallel_tool_calls`, and `response_format` (`"text"`, `"json_object"`, `"json_schema"`).
+
+- When a tool is invoked, the response returns `finish_reason: "tool_calls"` with structured `tool_calls` (or streaming `delta.tool_calls` chunks). Pass tool results back in the next turn with `role: "tool"` and matching `tool_call_id`.
+- Runnable: [07_tool_calling.py](examples/python/07_tool_calling.py) runs a two-turn tool call (`get_weather({"city":"Beijing"})` → `"The weather in Beijing right now is sunny with a temperature of 18°C."`) and a `json_schema` structured output (`{"city": "Beijing", "sunny": true, "temp_c": 18}`).
 
 ## Save and load a conversation
 
