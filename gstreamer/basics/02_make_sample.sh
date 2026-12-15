@@ -9,5 +9,5 @@ OUT=${1:-sample.mp4}; SECONDS_=${2:-10}
 gst-launch-1.0 -e \
   videotestsrc pattern=ball num-buffers=$((SECONDS_ * 30)) \
   ! video/x-raw,format=NV12,width=1920,height=1080,framerate=30/1 \
-  ! "$H264_ENC" control-rate=constant target-bitrate=6000000 ! h264parse ! mp4mux ! filesink location="$OUT" \
+  ! "$H264_ENC" $(h264_enc_opts 6000000) ! h264parse ! mp4mux ! filesink location="$OUT" \
   && echo "Wrote $OUT"

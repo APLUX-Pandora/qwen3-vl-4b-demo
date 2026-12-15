@@ -1042,6 +1042,12 @@ def make_encoder_chain(pipe, name: str, bitrate: int, broadcaster: RtspBroadcast
             enc.set_property("b-frames", 0)
         except Exception:
             pass
+    elif Gst.ElementFactory.find("v4l2h264enc"):
+        enc = Gst.ElementFactory.make("v4l2h264enc", f"enc_{name}")
+        try:
+            enc.set_property("extra-controls", Gst.Structure.new_from_string(f"controls,video_bitrate={bitrate}"))
+        except Exception:
+            pass
     else:
         enc = Gst.ElementFactory.make("x264enc", f"enc_{name}")
         enc.set_property("tune", "zerolatency")
@@ -1084,6 +1090,56 @@ def make_encoder_chain(pipe, name: str, bitrate: int, broadcaster: RtspBroadcast
         for el in (q_rec, rec_parse, rec_caps, mux, fsink):
             pipe.add(el)
         assert tee.link(q_rec) and q_rec.link(rec_parse) and rec_parse.link(rec_caps) and rec_caps.link(mux) and mux.link(fsink)
+
+        rec_frame_dur = Gst.SECOND // 25
+        rec_state = {"started": False, "last_pts": None, "last_dts": None, "dropped_no_pts": 0}
+
+        def on_rec_buffer(_pad, info):
+            buf = info.get_buffer()
+            if buf is None:
+                return Gst.PadProbeReturn.OK
+            flags = buf.get_flags()
+            is_header = bool(flags & Gst.BufferFlags.HEADER)
+            is_delta = bool(flags & Gst.BufferFlags.DELTA_UNIT)
+            pts = buf.pts
+            has_pts = pts != Gst.CLOCK_TIME_NONE
+
+            if is_header:
+                return Gst.PadProbeReturn.DROP if not has_pts else Gst.PadProbeReturn.OK
+
+            if not rec_state["started"]:
+                if not has_pts:
+                    rec_state["dropped_no_pts"] += 1
+                    # Drop initial encoder buffers without PTS; if the encoder never attaches PTS,
+                    # fall back to monotonic 25 fps timestamps starting from the next IDR frame.
+                    if is_delta or rec_state["dropped_no_pts"] < 50:
+                        return Gst.PadProbeReturn.DROP
+                    pts = 0
+                elif is_delta:
+                    return Gst.PadProbeReturn.DROP
+                rec_state["started"] = True
+                rec_state["last_pts"] = pts
+                rec_state["last_dts"] = pts
+                buf.pts = pts
+                buf.dts = pts
+                if buf.duration == Gst.CLOCK_TIME_NONE or buf.duration == 0:
+                    buf.duration = rec_frame_dur
+                return Gst.PadProbeReturn.OK
+
+            last_pts = rec_state["last_pts"]
+            last_dts = rec_state["last_dts"]
+            if not has_pts or pts <= last_pts:
+                pts = last_pts + rec_frame_dur
+            rec_state["last_pts"] = pts
+            buf.pts = pts
+            if buf.dts == Gst.CLOCK_TIME_NONE or buf.dts > pts or buf.dts <= last_dts:
+                buf.dts = pts
+            rec_state["last_dts"] = buf.dts
+            if buf.duration == Gst.CLOCK_TIME_NONE or buf.duration == 0:
+                buf.duration = rec_frame_dur
+            return Gst.PadProbeReturn.OK
+
+        rec_caps.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, on_rec_buffer)
     return q_in
 
 
@@ -1441,7 +1497,7 @@ def main():
         ov.get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER, make_disp_probe(i))
         vsink.add_probe(Gst.PadProbeType.BUFFER, make_ana_probe(i))
 
-        dec_factory = "qtic2vdec" if Gst.ElementFactory.find("qtic2vdec") else "avdec_h264"
+        dec_factory = next((f for f in ("qtic2vdec", "v4l2h264dec", "avdec_h264") if Gst.ElementFactory.find(f)), "avdec_h264")
         if src_path.startswith("rtsp://"):
             rsrc = Gst.ElementFactory.make("rtspsrc", f"rsrc{i}")
             rsrc.set_property("location", src_path)

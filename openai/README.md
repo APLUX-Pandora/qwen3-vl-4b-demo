@@ -114,7 +114,7 @@ python openai/examples/python/01_text_chat.py
 
 ## Startup options & system prompt
 
-- **`--async-init`** (default: off): Passes `async_init=True` when opening the model to accelerate multi-shard NPU context initialization on supported SoCs.
+- **`--async-init` / `--no-async-init`** (default: on): Passes `async_init=True` by default when opening the model to accelerate multi-shard NPU context initialization on supported SoCs; pass `--no-async-init` to disable.
 - **System prompt**: The default system prompt is `""` (empty string). Supply a leading `system` / `developer` message (Chat Completions) or `instructions` (Responses API) on the first turn to customize it; template control tokens are rejected with `HTTP 400`.
 
 ## Limits

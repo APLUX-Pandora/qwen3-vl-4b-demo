@@ -10,5 +10,5 @@ URL=${1:-rtsp://127.0.0.1:8554/live}; OUT=${2:-pulled.mp4}; SECONDS_=${3:-10}
 # SIGINT makes gst-launch -e send end-of-stream, so the mp4 is finalized.
 timeout -s INT "$SECONDS_" gst-launch-1.0 -e \
   rtspsrc location="$URL" protocols=tcp latency=200 ! rtph264depay ! h264parse ! "$H264_DEC" ! "$HW_CAPS" ! $QUEUE \
-  ! "$H264_ENC" control-rate=constant target-bitrate=4000000 ! h264parse ! mp4mux ! filesink location="$OUT"
+  ! "$H264_ENC" $(h264_enc_opts 4000000) ! h264parse ! mp4mux ! filesink location="$OUT"
 [ -s "$OUT" ] && echo "Wrote $OUT"

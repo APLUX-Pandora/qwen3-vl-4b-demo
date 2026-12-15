@@ -24,6 +24,9 @@ class Build(build_py):
         dst.mkdir()
         (dst / "__init__.py").write_text('"""Native Qwen3-VL-4B runtime assets."""\n')
         shutil.copy2(library, dst / library.name)
+        ffmpeg_dir = assets / "ffmpeg"
+        if ffmpeg_dir.is_dir() and not ffmpeg_dir.is_symlink():
+            shutil.copytree(ffmpeg_dir, dst / "ffmpeg", dirs_exist_ok=True)
         runtime = assets / "qnn248"
         if runtime.is_dir() and not runtime.is_symlink():
             shutil.copytree(runtime, dst / "qnn248", dirs_exist_ok=True)

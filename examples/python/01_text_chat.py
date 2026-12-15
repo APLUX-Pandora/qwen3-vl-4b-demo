@@ -10,7 +10,12 @@ MODEL_DIR = os.environ.get("QWEN3_VL_MODEL_DIR", "models")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Streaming text chat with Qwen3-VL-4B")
-    parser.add_argument("--async-init", action="store_true", help="Enable async model initialization")
+    parser.add_argument(
+        "--async-init",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable async model initialization (default: enabled; use --no-async-init to disable)",
+    )
     args = parser.parse_args()
 
     with LanguageModel.from_pretrained(MODEL_DIR, async_init=args.async_init) as model:

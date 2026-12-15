@@ -8,6 +8,6 @@ IN=${1:-sample.mp4}; DIR=${2:-snapshots}; EVERY=${3:-2}
 mkdir -p "$DIR"
 gst-launch-1.0 -e \
   filesrc location="$IN" ! qtdemux ! h264parse ! "$H264_DEC" ! "$HW_CAPS" \
-  ! videorate drop-only=true ! "video/x-raw(memory:GBM),framerate=1/$EVERY" \
+  ! videorate drop-only=true ! "$HW_CAPS,framerate=1/$EVERY" \
   ! "$JPEG_ENC" ! multifilesink location="$DIR/frame-%05d.jpg" \
   && echo "Wrote $(ls "$DIR" | wc -l) images to $DIR/"

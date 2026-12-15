@@ -13,7 +13,7 @@ if [ -n "$IN" ]; then
   SRC="filesrc location=$IN ! qtdemux ! h264parse"
 else
   SRC="videotestsrc is-live=true pattern=ball ! video/x-raw,format=NV12,width=1920,height=1080,framerate=30/1"
-  SRC="$SRC ! $H264_ENC control-rate=constant target-bitrate=4000000 ! h264parse"
+  SRC="$SRC ! $H264_ENC $(h264_enc_opts 4000000) ! h264parse"
 fi
 echo "Publishing to $URL"
 gst-launch-1.0 -e $SRC ! rtspclientsink location="$URL" protocols=tcp

@@ -13,14 +13,14 @@ Trigger-driven, asynchronous, multi-stream VLM GStreamer element built on increm
 ## Pipeline Topology
 
 ```text
-filesrc / rtspsrc -> h264parse -> qtic2vdec -> "video/x-raw(memory:GBM),format=NV12"
+filesrc / rtspsrc -> h264parse -> ${H264_DEC} (qtic2vdec / v4l2h264dec) -> ${HW_CAPS} (NV12 GBM / DMA-BUF)
                                                    ▼
                                                pandoraqwen3vl (NV12 direct fast path, zero FFmpeg SW decode)
                                                    ▼
-                                               pandoraoverlay (UTF-8 subtitles + state badge) -> sink / qtic2venc
+                                               pandoraoverlay (UTF-8 subtitles + state badge) -> sink / ${H264_ENC}
 ```
 
-- **Hardware NV12 fast path**: `pandoraqwen3vl` directly accepts Qualcomm hardware decoder output `video/x-raw(memory:GBM),format=NV12` (as well as system memory `NV12`/`RGB`/`BGR`). **Do NOT insert `videoconvert ! video/x-raw,format=RGB` before `pandoraqwen3vl`**, as that adds unnecessary CPU color-space conversion.
+- **Hardware NV12 fast path (dual-stack auto-detected via `basics/profile.sh`)**: `pandoraqwen3vl` directly accepts Qualcomm IM SDK `qtic2vdec` (`video/x-raw(memory:GBM),format=NV12`) and mainline Linux V4L2 `v4l2h264dec` (`video/x-raw,format=NV12` with `GstDmabufMemory`), as well as system memory `NV12`/`RGB`/`BGR`. **Do NOT insert `videoconvert ! video/x-raw,format=RGB` before `pandoraqwen3vl`**, as that adds unnecessary CPU color-space conversion.
 
 ## Quick Start
 
@@ -89,4 +89,4 @@ Four bundled 1280×720@25fps H.264 clips are included and shared across CLI exam
 
 ## GStreamer Basics
 
-For board hardware video pipelines without AI (`qtic2vdec`, `qtic2venc`, `qtivcomposer`, `gst-rtsp-server`), see [`basics/README.md`](basics/README.md).
+For board hardware video pipelines without AI (auto-detecting QTI `qtic2vdec`/`qtic2venc`/`qtivcomposer` or mainline V4L2 `v4l2h264dec`/`v4l2h264enc`/`compositor` via `basics/profile.sh`), see [`basics/README.md`](basics/README.md).

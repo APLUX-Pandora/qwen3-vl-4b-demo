@@ -18,12 +18,19 @@ def _load_profile(profile_path: str) -> dict:
         "HW_CAPS": "video/x-raw(memory:GBM),format=NV12",
     }
     if os.path.isfile(profile_path):
-        import re
-        with open(profile_path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r'^:\s+"\$\{(\w+):=([^}]+)\}"', line.strip())
-                if m and m.group(1) in defaults:
-                    defaults[m.group(1)] = m.group(2)
+        import subprocess
+        out = subprocess.check_output(
+            [
+                "bash",
+                "-c",
+                'source "$1" && printf "%s\n%s\n%s\n" "$H264_DEC" "$H264_ENC" "$HW_CAPS"',
+                "_",
+                profile_path,
+            ],
+            text=True,
+        ).splitlines()
+        if len(out) >= 3:
+            defaults["H264_DEC"], defaults["H264_ENC"], defaults["HW_CAPS"] = out[:3]
     return {k: os.environ.get(k, v) for k, v in defaults.items()}
 
 

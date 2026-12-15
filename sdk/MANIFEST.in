@@ -1,5 +1,6 @@
 include SHA256SUMS
 include include/*
 include lib/libqwen3_vl.so
+recursive-include lib/ffmpeg *
 recursive-include lib/qnn248 *
 include wheels/pandora_runtime-*.whl

@@ -355,7 +355,7 @@ class LanguageModel:
         *,
         runtime: Any = None,
         max_concurrency: int = 1,
-        async_init: bool = False,
+        async_init: bool = True,
         video_decode_workers: int | None = None,
     ) -> None:
         from ._runtime import Runtime
@@ -412,7 +412,7 @@ class LanguageModel:
         *,
         runtime: Any = None,
         max_concurrency: int = 1,
-        async_init: bool = False,
+        async_init: bool = True,
         video_decode_workers: int | None = None,
     ) -> "LanguageModel":
         return cls(

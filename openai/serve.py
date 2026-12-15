@@ -15,7 +15,12 @@ def main() -> None:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--max-concurrency", type=int, default=1)
-    parser.add_argument("--async-init", action="store_true", help="Enable async Genie model initialization")
+    parser.add_argument(
+        "--async-init",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable async Genie model initialization (default: enabled; use --no-async-init to disable)",
+    )
     parser.add_argument("--video-decode-workers", type=int, default=None)
     parser.add_argument("--max-tokens", type=int, default=0, help="Web UI max output tokens (0 = unlimited)")
     parser.add_argument("--no-web", action="store_true", help="Disable Web UI (API only)")

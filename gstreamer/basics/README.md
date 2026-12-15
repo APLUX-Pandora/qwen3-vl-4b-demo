@@ -2,7 +2,7 @@
 
 Runnable pipelines for the board's hardware video elements, without AI. Run the steps in order: each one takes a minute and ends with a line you can check. Then copy the parts you need. For what each element and option does, follow the links to the [official documentation](#official-documentation); this page only shows how to run things.
 
-Built for QCS8550 with the Aidlux Ubuntu 22.04 image (GStreamer 1.20 with the Qualcomm IM SDK elements preinstalled). The board-specific element names and options are in [profile.sh](profile.sh); on another board image, change only that file.
+Supports both **Qualcomm IM SDK images** (such as QCS8550 with Aidlux Ubuntu 22.04 and GStreamer 1.20) and **standard Linux mainline V4L2 images** (such as IQ9 / QCS9075 with Ubuntu 24.04 and GStreamer 1.24). [profile.sh](profile.sh) auto-detects the board stack (`qtic2vdec`/`qtic2venc`/`qtivcomposer` vs `v4l2h264dec`/`v4l2h264enc`/`compositor`) and every variable can still be overridden from the environment.
 
 ## Steps
 
@@ -43,8 +43,10 @@ For a real camera or server, pass its URL to `06_rtsp_pull.sh` or `07_rtsp_push.
 
 ## Notes from our boards
 
-Measured on QCS8550 with this image; not in the official documentation.
+Measured on QCS8550 (Aidlux Ubuntu 22.04, QTI IM SDK) and IQ9 / QCS9075 (Ubuntu 24.04, mainline Linux V4L2 + Mesa Freedreno); not in the official documentation.
 
+- **IQ series (Ubuntu 24.04 mainline Linux)**: uses `v4l2h264dec` / `v4l2h264enc` (automatically selected by `profile.sh`; `v4l2h264dec` outputs `video/x-raw,format=NV12` backed by `GstDmabufMemory` for zero-copy `Pandora::VisionEgl` Freedreno GPU preprocessing). If `./01_check_env.sh` reports missing standard elements on a fresh image, install:
+  `sudo apt-get update && sudo apt-get install -y gstreamer1.0-plugins-bad gstreamer1.0-rtsp gir1.2-gst-rtsp-server-1.0 gir1.2-gst-plugins-base-1.0`
 - Keep the queues between elements short (`max-size-buffers=2`, as `QUEUE` in profile.sh). Each queued frame holds a decoder buffer; with many streams, long queues use up the decoders' buffer pools and decoding stops.
 - Each hardware decoder opens many file descriptors. With 16 streams, raise the limit first: `ulimit -n 65536` (mosaic.sh does).
 - Use `engine=fcv` on `qtivcomposer` and `qtivtransform`: the default GLES engine crashes on this image. `qtioverlay` crashes too.

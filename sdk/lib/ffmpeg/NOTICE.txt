@@ -1,0 +1,10 @@
+Pandora Video Bundled FFmpeg Runtime (LGPL-2.1+)
+
+This directory contains minimal pure-LGPL shared libraries built from unmodified
+upstream FFmpeg 6.1.2 source (https://ffmpeg.org/releases/ffmpeg-6.1.2.tar.xz,
+SHA-256: 3b624649725ecdc565c903ca6643d41f33bd49239922e45c9b1442c63dca4e38) on Ubuntu 22.04 AArch64 (GLIBC <= 2.35).
+
+License: GNU Lesser General Public License v2.1 or later (see LGPL-2.1.txt).
+The libraries are loaded dynamically at runtime via dlopen() and may be replaced
+with any ABI-compatible LGPL FFmpeg 6.1 build (libavutil.so.58, libswscale.so.7,
+libavcodec.so.60, libavformat.so.60) in-place or via PANDORA_VIDEO_FFMPEG_DIR.

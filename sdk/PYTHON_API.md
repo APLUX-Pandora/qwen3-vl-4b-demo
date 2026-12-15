@@ -7,7 +7,7 @@
 ```python
 from pandora_qwen3_vl import LanguageModel
 
-with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=False) as model:
+with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=True) as model:
     messages = [{"role": "user", "content": "What is the capital of France?"}]
     result = model.generate(
         messages,
@@ -30,7 +30,7 @@ LanguageModel.from_pretrained(
     *,
     runtime=None,
     max_concurrency=1,
-    async_init=False,
+    async_init=True,
     video_decode_workers=None,
 )
 ```

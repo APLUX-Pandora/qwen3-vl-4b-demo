@@ -10,7 +10,11 @@ The shared Pandora Runtime (`pandora-runtime`) and OpenAI server package (`pando
 
 nlohmann JSON, Copyright (c) Niels Lohmann. MIT license; complete text in LICENSES/nlohmann-json-MIT.txt.
 
+stb_image, Copyright (c) 2017 Sean Barrett. Dual-licensed under MIT / Public Domain (Unlicense); complete text in LICENSES/stb-image-MIT.txt.
+
 OpenSSL 3 crypto is statically linked in `libqwen3_vl.so`. Its applicable license and notices are in LICENSES/OpenSSL.txt.
+
+Bundled FFmpeg 6.1.2 minimal LGPL shared libraries (`sdk/lib/ffmpeg/libavutil.so.58`, `sdk/lib/ffmpeg/libswscale.so.7`, `sdk/lib/ffmpeg/libavcodec.so.60`, and `sdk/lib/ffmpeg/libavformat.so.60`) are built from unmodified upstream FFmpeg source and distributed under LGPL-2.1-or-later (see `sdk/lib/ffmpeg/LGPL-2.1.txt` and `sdk/lib/ffmpeg/NOTICE.txt`). They are loaded dynamically via `dlopen()` and may be replaced with any ABI-compatible LGPL FFmpeg 6.1 build in-place or via `PANDORA_VIDEO_FFMPEG_DIR`.
 
 Qualcomm QNN / Genie runtime components are distributed under their respective vendor terms (see `sdk/lib/qnn248/LICENSE.pdf` and `sdk/lib/qnn248/QNN_NOTICE.txt`).
 

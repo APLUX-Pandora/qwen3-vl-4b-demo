@@ -112,12 +112,19 @@ def _load_profile(profile_path: str) -> dict:
         "HW_CAPS": "video/x-raw(memory:GBM),format=NV12",
     }
     if os.path.isfile(profile_path):
-        import re
-        with open(profile_path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r'^:\s+"\$\{(\w+):=([^}]+)\}"', line.strip())
-                if m and m.group(1) in defaults:
-                    defaults[m.group(1)] = m.group(2)
+        import subprocess
+        out = subprocess.check_output(
+            [
+                "bash",
+                "-c",
+                'source "$1" && printf "%s\n%s\n%s\n" "$H264_DEC" "$H264_ENC" "$HW_CAPS"',
+                "_",
+                profile_path,
+            ],
+            text=True,
+        ).splitlines()
+        if len(out) >= 3:
+            defaults["H264_DEC"], defaults["H264_ENC"], defaults["HW_CAPS"] = out[:3]
     return {k: os.environ.get(k, v) for k, v in defaults.items()}
 
 
@@ -251,10 +258,16 @@ def main():
         q_enc = Gst.ElementFactory.make("queue", "q_enc")
         enc = Gst.ElementFactory.make(profile["H264_ENC"], "enc")
         assert enc is not None, f"Cannot create encoder {profile['H264_ENC']}"
-        enc.set_property("control-rate", 2)
-        enc.set_property("target-bitrate", 3000000)
-        enc.set_property("idr-interval", 1)
-        enc.set_property("b-frames", 0)
+        if profile["H264_ENC"] == "qtic2venc":
+            enc.set_property("control-rate", 2)
+            enc.set_property("target-bitrate", 3000000)
+            enc.set_property("idr-interval", 1)
+            enc.set_property("b-frames", 0)
+        elif profile["H264_ENC"] == "v4l2h264enc":
+            try:
+                enc.set_property("extra-controls", Gst.Structure.new_from_string("controls,video_bitrate=3000000"))
+            except Exception:
+                pass
         p_out = Gst.ElementFactory.make("h264parse", "p_out")
         p_out.set_property("config-interval", -1)
         c_out = Gst.ElementFactory.make("capsfilter", "c_out")

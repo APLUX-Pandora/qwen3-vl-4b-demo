@@ -45,7 +45,7 @@ QWEN3_VL_API const char* qwen3_vl_last_error(void);
 QWEN3_VL_API void qwen3_vl_free_string(char* str);
 
 /* Open/close model. options_json supports:
- *   {"max_concurrency": 1, "async_init": false, "qnn_dir": "...", "video_decode_workers": 2}
+ *   {"max_concurrency": 1, "async_init": true, "qnn_dir": "...", "video_decode_workers": 2}
  */
 QWEN3_VL_API qwen3_vl_status_t qwen3_vl_model_open(const char* model_dir,
                                       const char* options_json,

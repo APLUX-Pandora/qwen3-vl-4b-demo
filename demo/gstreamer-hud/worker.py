@@ -414,6 +414,12 @@ def make_encoder_chain(pipe, name: str, bitrate: int, broadcaster: RtspBroadcast
             enc.set_property("b-frames", 0)
         except Exception:
             pass
+    elif Gst.ElementFactory.find("v4l2h264enc"):
+        enc = Gst.ElementFactory.make("v4l2h264enc", f"enc_{name}")
+        try:
+            enc.set_property("extra-controls", Gst.Structure.new_from_string(f"controls,video_bitrate={bitrate}"))
+        except Exception:
+            pass
     else:
         enc = Gst.ElementFactory.make("x264enc", f"enc_{name}")
         enc.set_property("tune", "zerolatency")
@@ -637,7 +643,7 @@ def build_and_run(cfg: dict) -> int:
         return ok
 
     geoms = tile_geometry(num_streams)
-    dec_factory = "qtic2vdec" if Gst.ElementFactory.find("qtic2vdec") else "avdec_h264"
+    dec_factory = next((f for f in ("qtic2vdec", "v4l2h264dec", "avdec_h264") if Gst.ElementFactory.find(f)), "avdec_h264")
 
     for i, scfg in enumerate(streams_cfg):
         src_path = scfg["source"]

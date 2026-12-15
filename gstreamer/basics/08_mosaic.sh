@@ -9,10 +9,10 @@ N=${1:-4}; IN=${2:-sample.mp4}; OUT=${3:-mosaic.mp4}
 case $N in 4) G=2; W=1920; H=1080; BR=8000000 ;; 16) G=4; W=3840; H=2160; BR=16000000 ;; *) echo "N must be 4 or 16" >&2; exit 1 ;; esac
 TW=$((W / G)); TH=$((H / G))
 ulimit -n 65536   # each decoder opens many file descriptors
-P="$COMPOSER name=mix background=0 $COMPOSER_OPTS"
-for i in $(seq 0 $((N - 1))); do P="$P sink_$i::position=<$(( (i % G) * TW )),$(( (i / G) * TH ))> sink_$i::dimensions=<$TW,$TH>"; done
+P="$COMPOSER name=mix background=$COMPOSER_BG $COMPOSER_OPTS"
+for i in $(seq 0 $((N - 1))); do P="$P $(composer_pad_opts "$i" "$(( (i % G) * TW ))" "$(( (i / G) * TH ))" "$TW" "$TH")"; done
 P="$P ! $HW_CAPS,width=$W,height=$H,framerate=30/1 ! $QUEUE"
-P="$P ! $H264_ENC control-rate=constant target-bitrate=$BR ! h264parse ! mp4mux ! filesink location=$OUT"
+P="$P ! $H264_ENC $(h264_enc_opts "$BR") ! h264parse ! mp4mux ! filesink location=$OUT"
 for i in $(seq 0 $((N - 1))); do
   P="$P filesrc location=$IN ! qtdemux ! h264parse ! $H264_DEC ! $HW_CAPS ! $QUEUE ! mix.sink_$i"
 done
