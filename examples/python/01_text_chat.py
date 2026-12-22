@@ -18,7 +18,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    with LanguageModel.from_pretrained(MODEL_DIR, async_init=args.async_init) as model:
+    with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn", async_init=args.async_init) as model:
         messages = [
             {"role": "user", "content": "What is the capital of France? Answer in one short sentence."}
         ]

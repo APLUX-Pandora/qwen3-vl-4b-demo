@@ -7,10 +7,22 @@ The same server also shows the Web page.
 
 On the device, from the Demo root, after [Install](../README.md#1-install) and [Get the model](../README.md#2-get-the-model):
 
+### PNPU backend
+
+Start the server with the recommended `Q4_0 + Q8_0` `.pnpu` pair (see [Model setup — PNPU backend](../docs/MODEL_SETUP.md#pnpu-backend)):
+
 ```bash
-sh openai/start.sh --model-dir models             # API + Web page (default)
-sh openai/start.sh --model-dir models --no-web    # API only
-sh openai/start.sh --model-dir models --max-concurrency 4 --async-init
+sh openai/start.sh --backend pnpu \
+  --model-file models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu
+```
+
+### QNN backend
+
+```bash
+sh openai/start.sh --model-dir models --backend qnn             # API + Web page
+sh openai/start.sh --model-dir models --backend qnn --no-web    # API only
+sh openai/start.sh --model-dir models --backend qnn --max-concurrency 4 --async-init
 ```
 
 Leave it running. In a second terminal on the device, enter the Demo root, activate the environment and call it with curl:
@@ -38,15 +50,15 @@ The capital of France is Paris.
 Each Python example asks the same question, with the same bundled media, as the [SDK example](../examples/README.md) of the same name.
 Run them the same way as `01_text_chat.py`.
 
-| Example | What it does |
-| --- | --- |
-| [python/01_text_chat.py](examples/python/01_text_chat.py) | Streaming text chat |
-| [python/02_image_chat.py](examples/python/02_image_chat.py) | Image understanding (`samples/images/sample_frame.png`) |
-| [python/04_video_chat.py](examples/python/04_video_chat.py) | Upload MP4 via `/v1/files`, stream video Q&A, explicit `video_options` time slicing, and unsupported option 400 check |
-| [python/05_multi_turn.py](examples/python/05_multi_turn.py) | Multi-turn video conversation with server-side KV persistence, `/context` inspection, and `/reset` |
-| [python/06_concurrency.py](examples/python/06_concurrency.py) | Concurrent text and video conversations (start server with `--max-concurrency 4`) |
-| [python/07_tool_calling.py](examples/python/07_tool_calling.py) | Two-turn tool calling (`tools` + `role="tool"`) and `response_format=json_schema` structured output |
-| [curl/text_chat.sh](examples/curl/text_chat.sh) | Text chat with curl |
+| Example | Backends | What it does |
+| --- | --- | --- |
+| [python/01_text_chat.py](examples/python/01_text_chat.py) | PNPU / QNN | Streaming text chat |
+| [python/02_image_chat.py](examples/python/02_image_chat.py) | PNPU / QNN | Image understanding (`samples/images/sample_frame.png`) |
+| [python/04_video_chat.py](examples/python/04_video_chat.py) | PNPU / QNN | Upload MP4 via `/v1/files`, stream video Q&A, explicit `video_options` time slicing, and unsupported option 400 check |
+| [python/05_multi_turn.py](examples/python/05_multi_turn.py) | PNPU / QNN | Multi-turn video conversation with server-side KV persistence, `/context` inspection, and `/reset` |
+| [python/06_concurrency.py](examples/python/06_concurrency.py) | PNPU / QNN | Concurrent text and video conversations (start server with `--max-concurrency 2` or `4`) |
+| [python/07_tool_calling.py](examples/python/07_tool_calling.py) | PNPU / QNN | Two-turn tool calling (`tools` + `role="tool"`) and `response_format=json_schema` structured output |
+| [curl/text_chat.sh](examples/curl/text_chat.sh) | PNPU / QNN | Text chat with curl |
 
 ## Video input & `video_options`
 
@@ -114,12 +126,27 @@ python openai/examples/python/01_text_chat.py
 
 ## Startup options & system prompt
 
+| Flag | Default | Backend | Description |
+| --- | --- | --- | --- |
+| `--backend` | `pnpu` | Both | Backend selection (`pnpu` or `qnn`) |
+| `--model-dir` | `models` | QNN / `models.json` | Model directory (optional when `--model-file` is set) |
+| `--model-file` | `None` | PNPU | Explicit encrypted LM `.pnpu` file path |
+| `--mmproj-file` | `None` | PNPU | Optional encrypted multimodal projector `.pnpu` file path |
+| `--context-length` | `auto` (`8192`) | PNPU | Context capacity (`auto` → `8192`, or integer `>= 512`) |
+| `--kv-cache-type` | `auto` (`q8_0`) | PNPU | KV cache precision (`auto` → `q8_0`, `f16`, or `q8_0`) |
+| `--max-image-tokens` | `auto` (`1024`) | PNPU | Per-image visual token cap (`64..4096`) |
+| `--max-video-tokens` | `auto` (`1500`) | PNPU | Per-video visual token budget (`128..4096`, `<= context_length - 512`) |
+| `--performance-mode` | `None` | Both | Hardware performance mode (`burst`, `balanced`, `power_saver`, etc.) |
+| `--device-id` | `0` | Both | NPU / Hexagon HTP device index |
+| `--max-concurrency` | `1` | Both | Number of concurrent KV slots |
+
+
 - **`--async-init` / `--no-async-init`** (default: on): Passes `async_init=True` by default when opening the model to accelerate multi-shard NPU context initialization on supported SoCs; pass `--no-async-init` to disable.
 - **System prompt**: The default system prompt is `""` (empty string). Supply a leading `system` / `developer` message (Chat Completions) or `instructions` (Responses API) on the first turn to customize it; template control tokens are rejected with `HTTP 400`.
 
 ## Limits
 
-- Context length: 8192 tokens; 1 video per message (`.mp4`, `.mov`, up to 256 MiB). Thinking mode and audio input/output are not supported. Unsupported parameters are rejected with `unsupported_parameter`.
+- Context length: 8192 tokens (configurable via `--context-length` on PNPU); 1 video per message (`.mp4`, `.mov`, up to 256 MiB, supported on both PNPU and QNN). Thinking mode and audio input/output are not supported. Unsupported parameters are rejected with `unsupported_parameter`.
 - Up to `--max-concurrency` concurrent sessions; additional requests wait in order.
 
 See [HTTP_API.md](HTTP_API.md) for every endpoint, field and error.

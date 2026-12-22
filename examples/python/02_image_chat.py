@@ -9,7 +9,7 @@ IMAGE_PATH = os.environ.get("QWEN3_VL_IMAGE", "samples/images/sample_frame.png")
 
 
 def main() -> None:
-    with LanguageModel.from_pretrained(MODEL_DIR) as model:
+    with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn") as model:
         messages = [
             {
                 "role": "user",

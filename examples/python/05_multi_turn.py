@@ -15,7 +15,7 @@ def main() -> None:
     shutil.rmtree(snap_dir)
 
     try:
-        with LanguageModel.from_pretrained(MODEL_DIR, async_init=True) as model:
+        with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn", async_init=True) as model:
             # 1. Multi-turn video conversation with DynamicCache.save() / DynamicCache.load()
             with DynamicCache() as cache:
                 r1 = model.generate(
@@ -64,7 +64,7 @@ def main() -> None:
                 t1 = model.generate(
                     [{"role": "user", "content": "Remember that my favorite city is Chengdu. Reply OK."}],
                     past_key_values=cache,
-                    max_new_tokens=16,
+                    max_new_tokens=128,
                     do_sample=True,
                     temperature=1.0,
                     top_p=1.0,

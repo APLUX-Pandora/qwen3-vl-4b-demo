@@ -30,6 +30,30 @@ This installs the SDK, the Web Demo and the Hugging Face CLI. To use only the SD
 
 ## 2. Get the model
 
+### PNPU backend
+
+Run Pandora encrypted `.pnpu` packages from [APLUX-Pandora/Qwen3-VL-4B](https://huggingface.co/APLUX-Pandora/Qwen3-VL-4B) (`targets/pnpu/`) on the bundled PNPU backend. A single `.pnpu` set runs across all supported SoCs — QCS8550, QCS9075, QCS8625, QCS8275 — with Aidlux LMS authorization (see [Model setup — PNPU backend](docs/MODEL_SETUP.md#pnpu-backend)).
+
+All PNPU examples default to **LM `Q4_0` + ViT `Q8_0`**. Tested `.pnpu` variants under `targets/pnpu/`:
+
+| Component | Tested variants | File in `APLUX-Pandora/Qwen3-VL-4B` |
+| --- | --- | --- |
+| Language model (`model_file`) | **`Q4_0` (recommended)** | `targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu` |
+| Language model (`model_file`) | `Q4_K_M` | `targets/pnpu/Qwen3-VL-4B-Instruct-Q4_K_M.pnpu` |
+| Vision projector (`mmproj_file`) | **`Q8_0` (recommended)** | `targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu` |
+| Vision projector (`mmproj_file`) | `F16` | `targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-F16.pnpu` |
+| Vision projector (`mmproj_file`) | `F32` | `targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-F32.pnpu` |
+
+For a private model, run `hf auth login` first. Download the recommended pair (**LM `Q4_0` + ViT `Q8_0`**) into `models/targets/pnpu/`:
+
+```bash
+hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "models.json" \
+  --include "targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu" \
+  --include "targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu"
+```
+
+### QNN backend
+
 Download the shared files and one device target. The commands below use QCS8550; for another device, use the folder in the [targets table](docs/MODEL_SETUP.md#targets).
 
 For a private model, run `hf auth login` first.
@@ -58,18 +82,29 @@ Three complementary Web Demos are included (see [demo/README.md](demo/README.md)
 
 ## 4. Python Usage
 
-In the same environment, from the Demo root:
+In the same environment, from the Demo root. Omitting sampling parameters defaults to greedy decoding. Recommended sampling profiles (shared by both PNPU and QNN backends):
+
+| Mode | `do_sample` | `temperature` | `top_p` | `top_k` | `presence_penalty` |
+| --- | --- | --- | --- | --- | --- |
+| Vision-Language (VL) | `True` | `0.7` | `0.8` | `20` | `1.5` |
+| Text-only | `True` | `1.0` | `1.0` | `40` | `2.0` |
+
+### PNPU backend
 
 ```python
 from pandora_qwen3_vl import LanguageModel
 
-with LanguageModel.from_pretrained("models") as model:
+with LanguageModel.from_pretrained(
+    backend="pnpu",
+    model_file="models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu",
+    mmproj_file="models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu",
+) as model:
     result = model.generate(
         [{
             "role": "user",
             "content": [
-                {"type": "video", "video": "samples/videos/home_security_nvr.mp4"},
-                {"type": "text", "text": "Summarize what happens in this video concisely."},
+                {"type": "image", "image": "samples/images/sample_frame.png"},
+                {"type": "text", "text": "Describe what is happening in this image concisely."},
             ],
         }],
         max_new_tokens=64,
@@ -79,17 +114,34 @@ with LanguageModel.from_pretrained("models") as model:
         top_k=20,
         repetition_penalty=1.0,
         presence_penalty=1.5,
-        video_options={"sampling": "fps", "fps": 1.0, "max_frames": 8},
     )
     print(result.text)
 ```
 
-Omitting sampling parameters defaults to greedy decoding. Recommended sampling profiles (from `models.json`):
+### QNN backend
 
-| Mode | `do_sample` | `temperature` | `top_p` | `top_k` | `presence_penalty` |
-| --- | --- | --- | --- | --- | --- |
-| Vision-Language (VL) | `True` | `0.7` | `0.8` | `20` | `1.5` |
-| Text-only | `True` | `1.0` | `1.0` | `40` | `2.0` |
+```python
+from pandora_qwen3_vl import LanguageModel
+
+with LanguageModel.from_pretrained("models", backend="qnn") as model:
+    result = model.generate(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "image", "image": "samples/images/sample_frame.png"},
+                {"type": "text", "text": "Describe what is happening in this image concisely."},
+            ],
+        }],
+        max_new_tokens=64,
+        do_sample=True,
+        temperature=0.7,
+        top_p=0.8,
+        top_k=20,
+        repetition_penalty=1.0,
+        presence_penalty=1.5,
+    )
+    print(result.text)
+```
 
 More in the [Python API](sdk/PYTHON_API.md), [Video options](docs/VIDEO_OPTIONS.md), and [examples](examples/README.md).
 
@@ -97,9 +149,20 @@ More in the [Python API](sdk/PYTHON_API.md), [Video options](docs/VIDEO_OPTIONS.
 
 Start the OpenAI-compatible HTTP server on the board (with or without the Web UI):
 
+### PNPU backend
+
 ```bash
-sh openai/start.sh --model-dir models --port 7860          # API + Web UI (default)
-sh openai/start.sh --model-dir models --port 7860 --no-web # API only
+sh openai/start.sh --backend pnpu \
+  --model-file models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu \
+  --port 7860
+```
+
+### QNN backend
+
+```bash
+sh openai/start.sh --model-dir models --backend qnn --port 7860          # API + Web UI
+sh openai/start.sh --model-dir models --backend qnn --port 7860 --no-web # API only
 ```
 
 In a second terminal on the device, from the Demo root:
@@ -112,29 +175,26 @@ pip install -r openai/requirements.txt
 Then call it from any OpenAI SDK client:
 
 ```python
+import base64
+from pathlib import Path
 from openai import OpenAI
 
+data_b64 = base64.b64encode(Path("samples/images/sample_frame.png").read_bytes()).decode("ascii")
 client = OpenAI(base_url="http://127.0.0.1:7860/v1", api_key="not-needed")
-with open("samples/videos/home_security_nvr.mp4", "rb") as f:
-    uploaded = client.files.create(file=f, purpose="user_data")
 resp = client.chat.completions.create(
     model="qwen3-vl-4b",
     messages=[{
         "role": "user",
         "content": [
-            {"type": "file", "file": {"file_id": uploaded.id}},
-            {"type": "text", "text": "Summarize what happens in this video concisely."},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data_b64}"}},
+            {"type": "text", "text": "Describe what is happening in this image concisely."},
         ],
     }],
     max_tokens=64,
     temperature=0.7,
     top_p=0.8,
     presence_penalty=1.5,
-    extra_body={
-        "top_k": 20,
-        "repetition_penalty": 1.0,
-        "video_options": {"sampling": "fps", "fps": 1.0, "max_frames": 8},
-    },
+    extra_body={"top_k": 20, "repetition_penalty": 1.0},
 )
 print(resp.choices[0].message.content)
 ```

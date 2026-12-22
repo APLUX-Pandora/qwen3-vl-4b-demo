@@ -10,7 +10,7 @@ VIDEO_PATH = os.environ.get("QWEN3_VL_VIDEO", "samples/videos/home_security_nvr.
 
 
 def main() -> None:
-    with LanguageModel.from_pretrained(MODEL_DIR, max_concurrency=4, async_init=True) as model:
+    with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn", max_concurrency=4, async_init=True) as model:
         def run_text_session():
             with DynamicCache() as cache:
                 r1 = model.generate(

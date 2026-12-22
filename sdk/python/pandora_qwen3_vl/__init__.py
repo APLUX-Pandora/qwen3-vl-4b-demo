@@ -11,7 +11,7 @@ from ._errors import (
     ResourceError,
     UnsupportedFeatureError,
 )
-from ._runtime import CpuOptions, QnnOptions, Runtime, RuntimeNativeError
+from ._runtime import CpuOptions, PnpuOptions, QnnOptions, Runtime, RuntimeNativeError
 from ._model import (
     GenerationResult,
     GenerationUpdate,
@@ -24,6 +24,7 @@ __all__ = [
     "Runtime",
     "CpuOptions",
     "QnnOptions",
+    "PnpuOptions",
     "RuntimeNativeError",
     "DynamicCache",
     "GenerationResult",

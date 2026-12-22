@@ -351,8 +351,15 @@ class LanguageModel:
 
     def __init__(
         self,
-        model_dir: str | os.PathLike[str],
+        model_dir: str | os.PathLike[str] | None = None,
         *,
+        backend: str = "pnpu",
+        model_file: str | os.PathLike[str] | None = None,
+        mmproj_file: str | os.PathLike[str] | None = None,
+        context_length: int | str = "auto",
+        kv_cache_type: str = "auto",
+        max_image_tokens: int | str = "auto",
+        max_video_tokens: int | str = "auto",
         runtime: Any = None,
         max_concurrency: int = 1,
         async_init: bool = True,
@@ -361,25 +368,62 @@ class LanguageModel:
         from ._runtime import Runtime
         if runtime is not None and not isinstance(runtime, Runtime):
             raise TypeError("runtime must be a pandora_runtime.Runtime or None")
+        if not isinstance(backend, str) or backend not in ("pnpu", "qnn"):
+            raise InputError("backend must be 'pnpu' or 'qnn'")
         if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or max_concurrency < 1:
             raise InputError("max_concurrency must be a positive integer")
         if not isinstance(async_init, bool):
             raise InputError("async_init must be a bool")
+        if isinstance(context_length, str):
+            if context_length != "auto":
+                raise InputError("context_length must be 'auto' or an integer >= 512")
+        elif isinstance(context_length, bool) or not isinstance(context_length, int) or context_length < 512:
+            raise InputError("context_length must be 'auto' or an integer >= 512")
+        if not isinstance(kv_cache_type, str) or kv_cache_type not in ("auto", "f16", "q8_0"):
+            raise InputError("kv_cache_type must be 'auto', 'f16', or 'q8_0'")
+        if max_image_tokens != "auto":
+            if isinstance(max_image_tokens, bool) or not isinstance(max_image_tokens, int) or not (64 <= max_image_tokens <= 4096):
+                raise InputError("max_image_tokens must be 'auto' or an integer in [64, 4096]")
+        if max_video_tokens != "auto":
+            if isinstance(max_video_tokens, bool) or not isinstance(max_video_tokens, int) or not (128 <= max_video_tokens <= 4096):
+                raise InputError("max_video_tokens must be 'auto' or an integer in [128, 4096]")
+        if model_dir is None and model_file is None:
+            raise InputError("Either model_dir or model_file must be provided")
+
+        # Strict 1-to-1 Runtime <-> backend guardrail
+        rt_kind = getattr(runtime, "_backend_kind", None) if runtime is not None else None
+        if runtime is not None:
+            if rt_kind == "pnpu" and backend == "qnn":
+                raise UnsupportedFeatureError("Runtime(pnpu=PnpuOptions(...)) cannot be used with backend='qnn'")
+            if rt_kind == "qnn" and backend == "pnpu":
+                raise UnsupportedFeatureError("Runtime(qnn=QnnOptions(...)) cannot be used with backend='pnpu'; use PnpuOptions")
 
         self._lib = load_library()
         opts: dict[str, Any] = {
+            "backend": backend,
             "max_concurrency": max_concurrency,
             "async_init": async_init,
+            "context_length": context_length,
+            "kv_cache_type": kv_cache_type,
         }
+        if model_file is not None:
+            opts["model_file"] = os.fspath(model_file)
+        if mmproj_file is not None:
+            opts["mmproj_file"] = os.fspath(mmproj_file)
+        if max_image_tokens != "auto":
+            opts["max_image_tokens"] = max_image_tokens
+        if max_video_tokens != "auto":
+            opts["max_video_tokens"] = max_video_tokens
         if video_decode_workers is not None:
             if isinstance(video_decode_workers, bool) or not isinstance(video_decode_workers, int) or video_decode_workers < 1:
                 raise InputError("video_decode_workers must be a positive integer")
             opts["video_decode_workers"] = video_decode_workers
 
+        dir_bytes = os.fspath(model_dir).encode("utf-8") if model_dir is not None else b""
         h = ctypes.c_void_p()
         if runtime is None:
             st = self._lib.qwen3_vl_model_open_with_runtime(
-                os.fspath(model_dir).encode("utf-8"),
+                dir_bytes,
                 json.dumps(opts).encode("utf-8"),
                 None,
                 ctypes.byref(h),
@@ -387,7 +431,7 @@ class LanguageModel:
         else:
             with runtime.borrow_handle() as rt_handle:
                 st = self._lib.qwen3_vl_model_open_with_runtime(
-                    os.fspath(model_dir).encode("utf-8"),
+                    dir_bytes,
                     json.dumps(opts).encode("utf-8"),
                     rt_handle,
                     ctypes.byref(h),
@@ -408,8 +452,15 @@ class LanguageModel:
     @classmethod
     def from_pretrained(
         cls,
-        model_dir: str | os.PathLike[str],
+        model_dir: str | os.PathLike[str] | None = None,
         *,
+        backend: str = "pnpu",
+        model_file: str | os.PathLike[str] | None = None,
+        mmproj_file: str | os.PathLike[str] | None = None,
+        context_length: int | str = "auto",
+        kv_cache_type: str = "auto",
+        max_image_tokens: int | str = "auto",
+        max_video_tokens: int | str = "auto",
         runtime: Any = None,
         max_concurrency: int = 1,
         async_init: bool = True,
@@ -417,6 +468,13 @@ class LanguageModel:
     ) -> "LanguageModel":
         return cls(
             model_dir,
+            backend=backend,
+            model_file=model_file,
+            mmproj_file=mmproj_file,
+            context_length=context_length,
+            kv_cache_type=kv_cache_type,
+            max_image_tokens=max_image_tokens,
+            max_video_tokens=max_video_tokens,
             runtime=runtime,
             max_concurrency=max_concurrency,
             async_init=async_init,

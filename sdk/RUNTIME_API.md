@@ -1,6 +1,6 @@
 # Runtime
 
-`pandora_qwen3_vl` · Hardware settings for advanced use: CPU affinity, QNN performance mode, QNN priority and NPU device.
+`pandora_qwen3_vl` · Hardware settings for advanced use: CPU affinity, PNPU/QNN performance mode, QNN priority and NPU device.
 
 Most applications do not need this page. When you load a model without `runtime=`, or with `runtime=None`, the SDK applies the default settings below. Use a Runtime only to change those settings.
 
@@ -29,6 +29,17 @@ The recommended CPUs are QCS8625: CPU 2, 3, 7 (`0x8c`); QCS8275: CPU 1, 2, 3 (`0
 
 Invalid types or values raise an error when the Runtime is created. Unsupported settings, missing CPUs and unavailable devices raise an error; the SDK never ignores, narrows or replaces a setting silently. Settings are fixed for the lifetime of a Runtime.
 
+### PNPU options (`PnpuOptions`)
+
+For the PNPU backend, pass `pnpu=PnpuOptions(...)` instead of `qnn=QnnOptions(...)`:
+
+| Option | Values |
+| --- | --- |
+| `PnpuOptions.performance_mode` | `"burst"` (default), `"sustained_high_performance"`, `"high_performance"` (enables Hexagon RPC polling), `"balanced"`, `"low_balanced"`, `"high_power_saver"`, `"power_saver"`, or `"low_power_saver"`. `"system_settings"` and `"extreme_power_saver"` raise an unsupported-setting error. |
+| `PnpuOptions.device_id` | Single physical NPU index (default `0`, strict single-NPU execution) or a nonempty list of unique physical NPU indices (e.g. `[0, 1]` on QCS9075 for cooperative dual-NPU execution; single-NPU platforms reject `1` or `[0, 1]` with an unsupported error). |
+
+`PnpuOptions` and `QnnOptions` are mutually exclusive in `Runtime(...)` (passing both raises `ValueError`). Passing `PnpuOptions` to the QNN backend or `QnnOptions` to the PNPU backend raises `UnsupportedFeatureError`.
+
 ## Performance modes
 
 | Mode | RPC polling |
@@ -44,19 +55,42 @@ The modes are listed from highest performance to lowest power. The SDK applies t
 
 | Option | Supported values |
 | --- | --- |
-| CPU affinity (`affinity`, `video_affinity`, `vision_affinity`) | All values above |
-| Performance mode | All values above except `"system_settings"`, which raises an unsupported-setting error when loading the model. |
-| Priority | All values above |
-| NPU device | All values above |
+| CPU affinity (`affinity`, `video_affinity`, `vision_affinity`) | All values above (`affinity` applies to both PNPU and QNN) |
+| `PnpuOptions.performance_mode` | `"burst"`, `"sustained_high_performance"`, `"high_performance"`, `"balanced"`, `"low_balanced"`, `"high_power_saver"`, `"power_saver"`, `"low_power_saver"`. `"system_settings"` and `"extreme_power_saver"` raise an unsupported-setting error. |
+| `PnpuOptions.device_id` | Single physical NPU index (`0`, or `1` on dual-NPU devices) or a nonempty list of unique available physical NPU indices (e.g. `[0, 1]` on QCS9075). Default `0` (strict single-NPU). |
+| `QnnOptions.performance_mode` | All values above except `"system_settings"`, which raises an unsupported-setting error when loading the model. |
+| `QnnOptions.priority` | All values above |
+| `QnnOptions.device_id` | All values above |
 
 ## Usage
+
+### PNPU runtime
+
+```python
+from pandora_qwen3_vl import LanguageModel, Runtime, CpuOptions, PnpuOptions
+
+with Runtime(
+    cpu=CpuOptions(affinity=[1, 2, 3]),
+    pnpu=PnpuOptions(performance_mode="balanced", device_id=0),  # or device_id=[0, 1] on dual-NPU QCS9075
+) as runtime:
+    with LanguageModel.from_pretrained(
+        backend="pnpu",
+        model_file="models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu",
+        mmproj_file="models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu",
+        runtime=runtime,
+    ) as model:
+        print(model.generate([{"role": "user", "content": "What is 2 plus 2?"}]).text)
+    print(runtime.status())
+```
+
+### QNN runtime
 
 ```python
 from pandora_qwen3_vl import LanguageModel, Runtime, CpuOptions, QnnOptions
 
 with Runtime(cpu=CpuOptions(affinity=[1, 2, 3]),
              qnn=QnnOptions(performance_mode="balanced", device_id=0)) as runtime:
-    with LanguageModel.from_pretrained("models", runtime=runtime) as model:
+    with LanguageModel.from_pretrained("models", backend="qnn", runtime=runtime) as model:
         print(model.generate([{"role": "user", "content": "What is 2 plus 2?"}]).text)
     print(runtime.status())
 ```
@@ -73,7 +107,7 @@ with Runtime(cpu=CpuOptions(affinity=[1, 2, 3]),
 | `audio_cpu_affinity`, `audio_cpu_mask` | Audio preprocessing affinity and resolved CPU mask (equals `cpu_mask` when `"default"`) |
 | `video_cpu_affinity`, `video_cpu_mask` | Video preprocessing affinity and resolved CPU mask (equals `cpu_mask` when `"default"`) |
 | `vision_cpu_affinity`, `vision_cpu_mask` | Vision/image preprocessing affinity and resolved CPU mask (equals `cpu_mask` when `"default"`) |
-| `performance_mode`, `priority`, `device_id` | Submitted QNN settings |
+| `performance_mode`, `priority`, `device_id`, `device_ids` | Submitted PNPU or QNN backend settings (`priority` is QNN-only; `device_ids` is the sorted list of requested NPU IDs, e.g. `[0]` or `[0, 1]`) |
 | `rpc_control_latency_us`, `rpc_polling_time_us` | Submitted RPC settings |
 
 ## Lifecycle

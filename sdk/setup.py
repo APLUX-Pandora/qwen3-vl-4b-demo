@@ -30,6 +30,9 @@ class Build(build_py):
         runtime = assets / "qnn248"
         if runtime.is_dir() and not runtime.is_symlink():
             shutil.copytree(runtime, dst / "qnn248", dirs_exist_ok=True)
+        pnpu_dir = assets / "pnpu"
+        if pnpu_dir.is_dir() and not pnpu_dir.is_symlink():
+            shutil.copytree(pnpu_dir, dst / "pnpu", dirs_exist_ok=True, symlinks=True)
 
 
 class Binary(Distribution):

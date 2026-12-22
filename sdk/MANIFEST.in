@@ -3,4 +3,5 @@ include include/*
 include lib/libqwen3_vl.so
 recursive-include lib/ffmpeg *
 recursive-include lib/qnn248 *
+recursive-include lib/pnpu *
 include wheels/pandora_runtime-*.whl

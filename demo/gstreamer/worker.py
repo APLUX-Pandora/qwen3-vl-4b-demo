@@ -583,6 +583,22 @@ def _pick_h264_dec() -> str:
     return next((f for f in ("qtic2vdec", "v4l2h264dec", "avdec_h264") if Gst.ElementFactory.find(f)), "avdec_h264")
 
 
+def _pick_h264_enc() -> str:
+    return next((f for f in ("qtic2venc", "v4l2h264enc", "x264enc") if Gst.ElementFactory.find(f)), "x264enc")
+
+
+def _link_h264_dec(pipe, dec, dst, tag: str):
+    if dec.get_factory().get_name() == "v4l2h264dec":
+        # Pin linear NV12 so v4l2h264dec never falls back to compressed NV12_Q08C
+        # when downstream colorimetry differs across streams (e.g. bt601 vs bt709).
+        cf = Gst.ElementFactory.make("capsfilter", f"dec_nv12_{tag}")
+        cf.set_property("caps", Gst.Caps.from_string("video/x-raw,format=NV12"))
+        pipe.add(cf)
+        assert dec.link(cf) and cf.link(dst)
+    else:
+        assert dec.link(dst)
+
+
 def make_encoder_chain(pipe, suffix, bitrate, broadcaster):
     q = Gst.ElementFactory.make("queue", f"q_enc_{suffix}")
     q.set_property("max-size-buffers", 8)
@@ -601,6 +617,14 @@ def make_encoder_chain(pipe, suffix, bitrate, broadcaster):
             enc.set_property("extra-controls", Gst.Structure.new_from_string(f"controls,video_bitrate={bitrate}"))
         except Exception:
             pass
+        # Keep v4l2h264enc's V4L2 sink pool private so upstream compositor/videoscale
+        # cannot hold outstanding V4L2 buffers across the queue during pool activation.
+        def _block_alloc_query(_pad, info):
+            qry = info.get_query()
+            if qry is not None and qry.type == Gst.QueryType.ALLOCATION:
+                return Gst.PadProbeReturn.HANDLED
+            return Gst.PadProbeReturn.OK
+        q.get_static_pad("sink").add_probe(Gst.PadProbeType.QUERY_DOWNSTREAM, _block_alloc_query)
     else:
         enc = Gst.ElementFactory.make("x264enc", f"enc_{suffix}")
         enc.set_property("tune", "zerolatency")
@@ -729,11 +753,18 @@ def build_and_run(cfg):
     yolo_empty_since = [None] * num_streams
     yolo_objects = [0] * num_streams
 
-    # Output layout: sharp 8 Mbps /overview (qtivcomposer) + dynamic 6 Mbps /zoom (input-selector + 1080p normalizer)
+    dec_name = _pick_h264_dec()
+    enc_name = _pick_h264_enc()
+    use_qti_comp = Gst.ElementFactory.find("qtivcomposer") is not None
+    use_v4l2_enc = enc_name == "v4l2h264enc"
+
+    # Output layout: sharp 8 Mbps /overview (compositor) + dynamic 6 Mbps /zoom (input-selector + 1080p normalizer)
     if num_streams == 1:
         ov_w, ov_h, tile_w, tile_h, cols = 1920, 1080, 1920, 1080, 1
     elif num_streams == 2:
-        ov_w, ov_h, tile_w, tile_h, cols = 1920, 540, 960, 540, 2
+        # Align 2-stream height to 16-pixel macroblocks (544) for v4l2h264enc
+        ov_h_2 = 540 if (use_qti_comp and not use_v4l2_enc) else 544
+        ov_w, ov_h, tile_w, tile_h, cols = 1920, ov_h_2, 960, ov_h_2, 2
     else:
         ov_w, ov_h, tile_w, tile_h, cols = 1920, 1080, 960, 540, 2
 
@@ -751,22 +782,54 @@ def build_and_run(cfg):
         else:
             comp = Gst.ElementFactory.make("compositor", "comp")
         comp_caps = Gst.ElementFactory.make("capsfilter", "comp_caps")
-        comp_caps_str = f"video/x-raw(memory:GBM),format=NV12,width={ov_w},height={ov_h}" if comp.get_factory().get_name() == "qtivcomposer" else f"video/x-raw,format=NV12,width={ov_w},height={ov_h}"
+        if comp.get_factory().get_name() == "qtivcomposer":
+            comp_caps_str = f"video/x-raw(memory:GBM),format=NV12,width={ov_w},height={ov_h}"
+        elif use_v4l2_enc:
+            comp_caps_str = (
+                f"video/x-raw,format=NV12,width={ov_w},height={ov_h},"
+                "framerate=25/1,pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709"
+            )
+        else:
+            comp_caps_str = f"video/x-raw,format=NV12,width={ov_w},height={ov_h}"
         comp_caps.set_property("caps", Gst.Caps.from_string(comp_caps_str))
         pipe.add(comp); pipe.add(comp_caps)
         q_ov_enc = make_encoder_chain(pipe, "ov", 8000000, b_ov)
         assert comp.link(comp_caps) and comp_caps.link(q_ov_enc)
 
-        # Dynamic Zoom: input-selector -> videoscale (passthrough for 1080p, 3ms scale for 720p) -> 6 Mbps qtic2venc
+        # Dynamic Zoom: input-selector -> normalizer -> 6 Mbps H.264 encoder
         zoom_sel = Gst.ElementFactory.make("input-selector", "zoom_sel")
         zoom_sel.set_property("sync-streams", False)
         zoom_norm = Gst.ElementFactory.make("videoscale", "zoom_norm")
         zoom_norm.set_property("method", 0)
         zoom_caps = Gst.ElementFactory.make("capsfilter", "zoom_caps")
-        zoom_caps.set_property("caps", Gst.Caps.from_string("video/x-raw,format=NV12,width=1920,height=1080"))
-        pipe.add(zoom_sel); pipe.add(zoom_norm); pipe.add(zoom_caps)
-        q_zm_enc = make_encoder_chain(pipe, "zm", 6000000, b_zm)
-        assert zoom_sel.link(zoom_norm) and zoom_norm.link(zoom_caps) and zoom_caps.link(q_zm_enc)
+        if use_v4l2_enc:
+            # Fix full static caps across stream switches so v4l2h264enc never renegotiates mid-stream
+            zoom_rate = Gst.ElementFactory.make("videorate", "zoom_rate")
+            zoom_rate.set_property("skip-to-first", True)
+            zoom_rate.set_property("max-duplication-time", 100_000_000)
+            zoom_conv = Gst.ElementFactory.make("videoconvert", "zoom_conv")
+            zoom_caps.set_property(
+                "caps",
+                Gst.Caps.from_string(
+                    "video/x-raw,format=NV12,width=1920,height=1080,"
+                    "framerate=25/1,pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709"
+                ),
+            )
+            for e in (zoom_sel, zoom_rate, zoom_conv, zoom_norm, zoom_caps):
+                pipe.add(e)
+            q_zm_enc = make_encoder_chain(pipe, "zm", 6000000, b_zm)
+            assert (
+                zoom_sel.link(zoom_rate)
+                and zoom_rate.link(zoom_conv)
+                and zoom_conv.link(zoom_norm)
+                and zoom_norm.link(zoom_caps)
+                and zoom_caps.link(q_zm_enc)
+            )
+        else:
+            zoom_caps.set_property("caps", Gst.Caps.from_string("video/x-raw,format=NV12,width=1920,height=1080"))
+            pipe.add(zoom_sel); pipe.add(zoom_norm); pipe.add(zoom_caps)
+            q_zm_enc = make_encoder_chain(pipe, "zm", 6000000, b_zm)
+            assert zoom_sel.link(zoom_norm) and zoom_norm.link(zoom_caps) and zoom_caps.link(q_zm_enc)
 
     def link_to_outputs(ov_el, i):
         # Top-right FPS HUD per stream (matches yolov5-demo style)
@@ -795,7 +858,26 @@ def build_and_run(cfg):
             qc = Gst.ElementFactory.make("queue", f"qc{i}"); qc.set_property("max-size-buffers", 12); qc.set_property("leaky", 2)
             qz = Gst.ElementFactory.make("queue", f"qz{i}"); qz.set_property("max-size-buffers", 12); qz.set_property("leaky", 2)
             pipe.add(tee); pipe.add(qc); pipe.add(qz)
-            assert out_el.link(tee) and tee.link(qc) and tee.link(qz)
+            if use_v4l2_enc:
+                vc = Gst.ElementFactory.make("videoconvert", f"vc{i}")
+                # Do not advertise downstream bt709 preference back to v4l2h264dec,
+                # otherwise bt601 streams fail negotiation and fall back to NV12_Q08C.
+                _nv12_any = Gst.Caps.from_string("video/x-raw,format=NV12")
+                def _vc_sink_query(pad, parent, query, _caps=_nv12_any):
+                    if query.type == Gst.QueryType.CAPS:
+                        flt = query.parse_caps()
+                        query.set_caps_result(_caps.intersect(flt) if flt else _caps.copy())
+                        return True
+                    return pad.query_default(parent, query)
+                vc.get_static_pad("sink").set_query_function_full(_vc_sink_query)
+                vc_caps = Gst.ElementFactory.make("capsfilter", f"vc_caps{i}")
+                vc_caps.set_property("caps", Gst.Caps.from_string("video/x-raw,format=NV12,colorimetry=bt709"))
+                pipe.add(vc)
+                pipe.add(vc_caps)
+                assert out_el.link(vc) and vc.link(vc_caps) and vc_caps.link(tee)
+            else:
+                assert out_el.link(tee)
+            assert tee.link(qc) and tee.link(qz)
             cpad = comp.request_pad_simple(f"sink_{i}")
             col, row = i % cols, i // cols
             if comp.get_factory().get_name() == "qtivcomposer":
@@ -954,7 +1036,8 @@ def build_and_run(cfg):
             vsrc = vlm.get_static_pad(f"src_{i}")
             ysink = yolo_el.request_pad_simple(f"sink_{i}")
             ysrc = yolo_el.get_static_pad(f"src_{i}")
-            assert caps_h.link(dec) and dec.link(q1)
+            assert caps_h.link(dec)
+            _link_h264_dec(pipe, dec, q1, f"yolo{i}")
             assert q1.get_static_pad("src").link(ysink) == Gst.PadLinkReturn.OK
             assert ysrc.link(q2.get_static_pad("sink")) == Gst.PadLinkReturn.OK
             assert q2.get_static_pad("src").link(vsink) == Gst.PadLinkReturn.OK
@@ -963,7 +1046,7 @@ def build_and_run(cfg):
 
             link_to_outputs(ov, i)
             pipeline_lines.append(
-                f"[Stream {i+1}: {os.path.basename(scfg['source'])}] h264 -> qtic2vdec -> "
+                f"[Stream {i+1}: {os.path.basename(scfg['source'])}] h264 -> {dec_name} -> "
                 f"pandorayolov5.sink_{i} (yolov5s w8a8) -> {ELEMENT_NAME}.sink_{i} ({window_s:g}s, {vlm_param_desc}) -> pandoraoverlay (boxes+text)"
             )
 
@@ -1015,7 +1098,8 @@ def build_and_run(cfg):
                 pipe.add(f_ana)
                 dec_ana = Gst.ElementFactory.make(_pick_h264_dec(), f"ana_dec{i}")
                 pipe.add(dec_ana)
-                assert c_ana.link(dec_ana) and dec_ana.link(q_ana)
+                assert c_ana.link(dec_ana)
+                _link_h264_dec(pipe, dec_ana, q_ana, f"ana{i}")
                 assert q_ana.get_static_pad("src").link(vsink) == Gst.PadLinkReturn.OK
                 assert vsrc.link(f_ana.get_static_pad("sink")) == Gst.PadLinkReturn.OK
 
@@ -1031,19 +1115,22 @@ def build_and_run(cfg):
                 q_disp = Gst.ElementFactory.make("queue", f"disp_q{i}"); q_disp.set_property("max-size-buffers", 2)
                 for e in (asrc_disp, p_disp, c_disp, dec_disp, q_disp):
                     pipe.add(e)
-                assert asrc_disp.link(p_disp) and p_disp.link(c_disp) and c_disp.link(dec_disp) and dec_disp.link(q_disp) and q_disp.link(ov)
+                assert asrc_disp.link(p_disp) and p_disp.link(c_disp) and c_disp.link(dec_disp)
+                _link_h264_dec(pipe, dec_disp, q_disp, f"disp{i}")
+                assert q_disp.link(ov)
                 phase_tag = f"+{phase_s:g}s" if phase_s > 0.0 else "0s"
                 pipeline_lines.append(
                     f"[Stream {i+1}: {os.path.basename(scfg['source'])}] "
-                    f"Analyze({phase_tag}, win={window_s:g}s, preroll={pre_roll_s:g}s, {vlm_param_desc}): h264 -> qtic2vdec -> {ELEMENT_NAME}.sink_{i} | "
-                    f"Display(H.264 delay {delay_s:.1f}s, exact ov.sink PTS): h264 -> qtic2vdec -> pandoraoverlay"
+                    f"Analyze({phase_tag}, win={window_s:g}s, preroll={pre_roll_s:g}s, {vlm_param_desc}): h264 -> {dec_name} -> {ELEMENT_NAME}.sink_{i} | "
+                    f"Display(H.264 delay {delay_s:.1f}s, exact ov.sink PTS): h264 -> {dec_name} -> pandoraoverlay"
                 )
             else:
                 asrc_disp = None
                 dec = Gst.ElementFactory.make(_pick_h264_dec(), f"dec{i}")
                 q_ov = Gst.ElementFactory.make("queue", f"q_ov{i}"); q_ov.set_property("max-size-buffers", 2)
                 pipe.add(dec); pipe.add(q_ov)
-                assert c_ana.link(dec) and dec.link(q_ana)
+                assert c_ana.link(dec)
+                _link_h264_dec(pipe, dec, q_ana, f"live{i}")
                 assert q_ana.get_static_pad("src").link(vsink) == Gst.PadLinkReturn.OK
                 assert vsrc.link(q_ov.get_static_pad("sink")) == Gst.PadLinkReturn.OK
                 assert q_ov.link(ov)
@@ -1111,12 +1198,13 @@ def build_and_run(cfg):
             ))
 
     if num_streams > 1:
+        comp_name = comp.get_factory().get_name()
         pipeline_lines.append(
-            f"Outputs: qtivcomposer ({ov_w}x{ov_h}) -> qtic2venc (8Mbps, idr=25) -> RTSP /overview  |  "
-            f"input-selector -> zoom_norm (1920x1080) -> qtic2venc (6Mbps, idr=25) -> RTSP /zoom"
+            f"Outputs: {comp_name} ({ov_w}x{ov_h}) -> {enc_name} (8Mbps) -> RTSP /overview  |  "
+            f"input-selector -> zoom_norm (1920x1080) -> {enc_name} (6Mbps) -> RTSP /zoom"
         )
     else:
-        pipeline_lines.append("Output: qtic2venc (6Mbps, idr=25) -> RTSP /overview (/zoom, /live)")
+        pipeline_lines.append(f"Output: {enc_name} (6Mbps) -> RTSP /overview (/zoom, /live)")
 
     pipeline_text = "\n".join(pipeline_lines)
 

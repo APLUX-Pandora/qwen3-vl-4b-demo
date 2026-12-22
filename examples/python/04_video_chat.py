@@ -9,7 +9,7 @@ VIDEO_PATH = os.environ.get("QWEN3_VL_VIDEO", "samples/videos/home_security_nvr.
 
 
 def main() -> None:
-    with LanguageModel.from_pretrained(MODEL_DIR) as model:
+    with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn") as model:
         # 1. Inspect container metadata without decoding pixels
         meta = model.inspect_video(VIDEO_PATH)
         print("Container metadata:", meta)

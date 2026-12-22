@@ -34,7 +34,7 @@ def run_local_tool(name: str, arguments: str) -> str:
 
 def main() -> None:
     question = "What is the weather in Beijing right now?"
-    with LanguageModel.from_pretrained(MODEL_DIR) as model:
+    with LanguageModel.from_pretrained(MODEL_DIR, backend="qnn") as model:
         print("=== 1. Two-turn Tool Calling (DynamicCache) ===")
         cache = DynamicCache()
         try:

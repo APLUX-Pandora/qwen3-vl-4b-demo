@@ -4,10 +4,39 @@
 
 ## Quick start
 
+### PNPU backend
+
+```python
+from pandora_qwen3_vl import LanguageModel, PnpuOptions, Runtime
+
+with Runtime(pnpu=PnpuOptions(performance_mode="burst", device_id=0)) as runtime:  # or device_id=[0, 1] on dual-NPU QCS9075
+    with LanguageModel.from_pretrained(
+        backend="pnpu",
+        model_file="models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu",
+        mmproj_file="models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu",
+        context_length="auto",
+        kv_cache_type="auto",
+        runtime=runtime,
+    ) as model:
+        result = model.generate(
+            [{"role": "user", "content": "What is the capital of France?"}],
+            max_new_tokens=64,
+            do_sample=True,
+            temperature=1.0,
+            top_p=1.0,
+            top_k=40,
+            repetition_penalty=1.0,
+            presence_penalty=2.0,
+        )
+        print(result.text)
+```
+
+### QNN backend
+
 ```python
 from pandora_qwen3_vl import LanguageModel
 
-with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=True) as model:
+with LanguageModel.from_pretrained("models", backend="qnn", max_concurrency=1, async_init=True) as model:
     messages = [{"role": "user", "content": "What is the capital of France?"}]
     result = model.generate(
         messages,
@@ -26,8 +55,15 @@ with LanguageModel.from_pretrained("models", max_concurrency=1, async_init=True)
 
 ```python
 LanguageModel.from_pretrained(
-    model_dir,
+    model_dir=None,
     *,
+    backend="pnpu",
+    model_file=None,
+    mmproj_file=None,
+    context_length="auto",
+    kv_cache_type="auto",
+    max_image_tokens="auto",
+    max_video_tokens="auto",
     runtime=None,
     max_concurrency=1,
     async_init=True,
@@ -35,13 +71,32 @@ LanguageModel.from_pretrained(
 )
 ```
 
-- `LanguageModel.from_pretrained(...)`: Loads the model with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
+- `LanguageModel.from_pretrained(...)`: Loads the model via the PNPU backend (`backend="pnpu"`, `model_dir` or `model_file`, optional `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`) or QNN backend (`backend="qnn"`, `model_dir`), with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
 - `model.generate(messages, ...)` / `model.generate_stream(messages, ...)`: Synchronous and streaming text/image/video generation.
 - `model.inspect_video(path) -> dict`: Fast container probe (`<20 ms`, no pixel decode) returning `format`, `codec`, `width`, `height`, `fps`, `duration_s`, `frame_count`, `has_audio`, `size_bytes`, `keyframes`.
 - `model.preprocess_video(path, *, video_options=None, include_frames=False) -> VideoPreprocessResult`: Native video planning and decoding without running ViT/LM, returning `frame_indices`, `frame_timestamps_s`, `frame_count`, `visual_units`, `estimated_video_tokens`, `statistics`, and (when `include_frames=True`) RGB8 `numpy.ndarray` frames sized to the matched aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`).
 - `model.count_tokens(messages, *, video_options=None, past_key_values=None, max_new_tokens=None, tools=None) -> dict`: Computes exact `input_tokens` (including tool definitions when `tools` is supplied), `video_frames`, `video_tokens`, and `fits` without decoding pixels.
 
 ## Parameters
+
+### Backend & PNPU loading options
+
+`LanguageModel.from_pretrained(...)` supports both the **PNPU** and **QNN** backends:
+
+| Parameter | Type | Default | Applies to | Meaning |
+| --- | --- | --- | --- | --- |
+| `backend` | `str` | `"pnpu"` | Both | `"pnpu"` (default) or `"qnn"`. Specify `backend="qnn"` explicitly when loading QNN models; any other value raises `InputError`. |
+| `model_file` | `str \| PathLike \| None` | `None` | PNPU | Explicit path to the encrypted LM `.pnpu` file (`general.architecture == "qwen3vl"`). When set, `model_dir` may be omitted. Plaintext files are rejected. |
+| `mmproj_file` | `str \| PathLike \| None` | `None` | PNPU | Optional path to the matching encrypted multimodal projector `.pnpu` file (`general.architecture == "clip"`). Omit for text-only inference. |
+| `context_length` | `int \| "auto"` | `"auto"` (`8192`) | PNPU | Context capacity in tokens (`512 .. train_ctx`; `"auto"` defaults to `8192`). |
+| `kv_cache_type` | `str` | `"auto"` (`"q8_0"`) | PNPU | KV cache storage precision: `"auto"` (resolves to `"q8_0"`), `"f16"`, or `"q8_0"`. |
+| `max_image_tokens` | `int \| "auto"` | `"auto"` (`1024`) | PNPU | Per-image visual token cap (`64 .. 4096`; `"auto"` defaults to `1024`). |
+| `max_video_tokens` | `int \| "auto"` | `"auto"` (`1500`) | PNPU | Total visual token budget per video (`128 .. 4096` and `<= context_length - 512`; drives Qwen3-VL `smart_resize` at `max_pixels = max_video_tokens * 2048` with `T=2` temporal merging and Mixed Batch prefill). |
+
+- **Cross-backend guardrails**: Incompatible parameters are rejected strictly with `UnsupportedFeatureError` (never silently ignored):
+  - **PNPU backend** rejects `Runtime(qnn=QnnOptions(...))`. Request-level `generate()` and `video_options` are 100% identical across both backends (text, images, offline video `inspect_video()` / `preprocess_video()` / `count_tokens()`).
+  - **QNN backend** rejects explicit `model_file`, `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`, and `Runtime(pnpu=PnpuOptions(...))`.
+- **Capabilities & auto-managed settings**: Under PNPU, `model.capabilities` reports `backend="pnpu"`, `model_format="pnpu"`, `inputs` (`("text", "image", "video")` when `mmproj_file` is loaded), `video_preprocessing`, `context_capacity`, `context_usable_tokens`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`, `htp_sessions`, `lms_authorized=True`, and `max_concurrency`. Low-level NPU execution, memory, and batching settings are managed automatically by the SDK.
 
 ### Generation parameters
 
@@ -125,4 +180,4 @@ Always release models and caches with context managers (`with LanguageModel.from
 - `cache.reset()`: Clears the KV cache immediately (and recovers `valid=False` caches) without affecting other concurrent slots.
 - `cache.save(dir_path)` / `DynamicCache.load(dir_path, model)`: Persists and restores KV state + metadata atomically to disk (works under both `max_concurrency=1` and `max_concurrency >= 2`).
 
-See also: [Video Preprocessing Options (`VIDEO_OPTIONS.md`)](../docs/VIDEO_OPTIONS.md) and [Runtime API](RUNTIME_API.md).
+See also: [Model Setup (`MODEL_SETUP.md`)](../docs/MODEL_SETUP.md), [Examples](../examples/README.md), [Video Preprocessing Options (`VIDEO_OPTIONS.md`)](../docs/VIDEO_OPTIONS.md), and [Runtime API](RUNTIME_API.md).

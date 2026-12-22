@@ -17,6 +17,8 @@ runtime_dir=$(python -c "import pathlib,pandora_runtime; print(pathlib.Path(pand
 cc -std=c99 -I sdk/include your_app.c -L sdk/lib -L"$runtime_dir" -Wl,--no-as-needed -l:libpandora_runtime.so.5 -Wl,--as-needed -Wl,-rpath,"$runtime_dir" -lqwen3_vl -Wl,-rpath,'$ORIGIN/sdk/lib' -o your_app
 ```
 
+`libqwen3_vl.so` is a thin ABI dispatcher that loads `sdk/lib/pnpu/libqwen3_vl_pnpu.so` (PNPU, self-contained with bundled Hexagon DSP kernels) or `sdk/lib/qnn248/libqwen3_vl_qnn.so` (QNN) on demand via `dlopen()`, keeping PNPU and QNN FastRPC/CDSP runtimes isolated without changing the C link command above.
+
 ## Lifecycle
 
 ```text
@@ -27,8 +29,8 @@ qwen3_vl_model_open -> qwen3_vl_cache_create -> qwen3_vl_request_submit -> qwen3
 
 | Function | Purpose | Returns |
 | --- | --- | --- |
-| `qwen3_vl_model_open(model_dir, options_json, &model)` | Open model with default Runtime (`max_concurrency`, `async_init`, `video_decode_workers`) | `qwen3_vl_status_t` |
-| `qwen3_vl_model_open_with_runtime(model_dir, options_json, runtime, &model)` | Open model bound to an explicit `pandora_runtime_t*` handle (or `NULL` for default) | `qwen3_vl_status_t` |
+| `qwen3_vl_model_open(model_dir, options_json, &model)` | Open model with default Runtime (`max_concurrency`, `async_init` (defaults to `true`; pass `"async_init": false` to disable), `video_decode_workers`) | `qwen3_vl_status_t` |
+| `qwen3_vl_model_open_with_runtime(model_dir, options_json, runtime, &model)` | Open model bound to an explicit `pandora_runtime_t*` handle (`pandora_runtime_create_v7` supports multi-NPU `device_ids` for PNPU; `NULL` for default single-NPU `0`) | `qwen3_vl_status_t` |
 | `qwen3_vl_last_error()` | Return thread-local diagnostic message for the last failed call | `const char*` |
 | `qwen3_vl_model_query(model, &caps_json)` | Query capabilities JSON (`video_preprocessing`, `max_concurrency`, `cache_snapshot`, `tools`, `parallel_tool_calls`, `tool_format`, `response_format`) | `qwen3_vl_status_t` |
 | `qwen3_vl_model_close(model)` | Release model resources | `void` |
@@ -38,8 +40,10 @@ qwen3_vl_model_open -> qwen3_vl_cache_create -> qwen3_vl_request_submit -> qwen3
 | `qwen3_vl_cache_create` / `qwen3_vl_cache_destroy` | Create / destroy a `DynamicCache` KV lease | `qwen3_vl_status_t` / `void` |
 | `qwen3_vl_cache_query` / `qwen3_vl_cache_reset` | Query `system_tokens`/`turn_tokens` or reset KV cache | `qwen3_vl_status_t` |
 | `qwen3_vl_cache_save` / `qwen3_vl_cache_load` | Save / restore atomic KV snapshot directory | `qwen3_vl_status_t` |
-| `qwen3_vl_request_submit` / `qwen3_vl_request_submit_v2` / `qwen3_vl_request_wait` / `qwen3_vl_request_cancel` / `qwen3_vl_request_destroy` | Async streaming inference (`_v2` adds structured `qwen3_vl_event_cb` for `text_delta` / `reasoning_delta` / `tool_call_delta`; K=1 & K>=2) | `qwen3_vl_status_t` / `void` |
+| `qwen3_vl_request_submit` / `qwen3_vl_request_submit_v2` / `qwen3_vl_request_wait` / `qwen3_vl_request_cancel` / `qwen3_vl_request_destroy` | Async streaming inference (`_v2` adds structured `qwen3_vl_event_cb` for `text_delta` / `tool_call_delta` / `done`; K=1 & K>=2) | `qwen3_vl_status_t` / `void` |
 | `qwen3_vl_free_string` / `qwen3_vl_free_buffer` | Free library-allocated strings and frame buffers | `void` |
+
+**Backend & PNPU `options_json`:** In addition to `max_concurrency`, `async_init` (defaults to `true`; pass `"async_init": false` to disable asynchronous initialization), and `video_decode_workers`, `options_json` accepts `backend` (`"pnpu"` | `"qnn"`, default `"pnpu"`), `model_file`, `mmproj_file`, `context_length` (`"auto"` or integer `>= 512`), `kv_cache_type` (`"auto"` → `"q8_0"`, `"f16"` | `"q8_0"`), and `max_image_tokens` (`"auto"` → `1024`, `64..4096`), and `max_video_tokens` (`"auto"` → `1500`, `128..4096`). When `model_file` is supplied (encrypted `.pnpu` only; unencrypted files are rejected with `QWEN3_VL_ERR_INPUT`), `model_dir` may be `NULL` or `""`. Both backends verify live Aidlux LMS activation (returning `QWEN3_VL_ERR_AUTH` if not activated), and cross-backend option mismatches return `QWEN3_VL_ERR_UNSUPPORTED`.
 
 **System prompt:** The default system prompt is `""` (empty string; reported in `qwen3_vl_model_query` as `default_system_prompt`). To customize it, pass a leading `{"role": "system", "content": "..."}` (or `"developer"`) entry in the `messages` array of `request_json` on the first turn of a conversation. Leading/trailing whitespace is trimmed and template control tokens are rejected with `QWEN3_VL_ERR_INPUT`.
 
@@ -55,7 +59,7 @@ qwen3_vl_model_open -> qwen3_vl_cache_create -> qwen3_vl_request_submit -> qwen3
 | `QWEN3_VL_ERR_BUSY` (3) | Cache or all concurrency slots busy | Wait for in-flight request to finish or retry |
 | `QWEN3_VL_ERR_CLOSED` (4) | Model or cache already closed | Re-open before issuing new calls |
 | `QWEN3_VL_ERR_RESOURCE` (5) | Allocation or I/O failure | Free memory / verify file paths and permissions |
-| `QWEN3_VL_ERR_AUTH` (6) | LMS / AIDEM authorization failure | Verify `sudo lms check` |
+| `QWEN3_VL_ERR_AUTH` (6) | LMS / AIDEM / PNPU authorization failure | Verify `sudo lms check` |
 | `QWEN3_VL_ERR_BACKEND` (7) | QNN / Genie backend error | Check device NPU availability and model target |
 | `QWEN3_VL_ERR_INTERNAL` (8) | Unexpected server/library error | Inspect error message and reopen model |
 
