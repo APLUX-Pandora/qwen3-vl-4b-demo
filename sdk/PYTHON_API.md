@@ -71,7 +71,7 @@ LanguageModel.from_pretrained(
 )
 ```
 
-- `LanguageModel.from_pretrained(...)`: Loads the model via the PNPU backend (`backend="pnpu"`, `model_dir` or `model_file`, optional `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`) or QNN backend (`backend="qnn"`, `model_dir`), with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
+- `LanguageModel.from_pretrained(...)`: Loads the model via the PNPU backend (`backend="pnpu"`, explicit `model_file`, optional `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`) or QNN backend (`backend="qnn"`, `model_dir`), with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
 - `model.generate(messages, ...)` / `model.generate_stream(messages, ...)`: Synchronous and streaming text/image/video generation.
 - `model.inspect_video(path) -> dict`: Fast container probe (`<20 ms`, no pixel decode) returning `format`, `codec`, `width`, `height`, `fps`, `duration_s`, `frame_count`, `has_audio`, `size_bytes`, `keyframes`.
 - `model.preprocess_video(path, *, video_options=None, include_frames=False) -> VideoPreprocessResult`: Native video planning and decoding without running ViT/LM, returning `frame_indices`, `frame_timestamps_s`, `frame_count`, `visual_units`, `estimated_video_tokens`, `statistics`, and (when `include_frames=True`) RGB8 `numpy.ndarray` frames sized to the matched aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`).
@@ -86,7 +86,7 @@ LanguageModel.from_pretrained(
 | Parameter | Type | Default | Applies to | Meaning |
 | --- | --- | --- | --- | --- |
 | `backend` | `str` | `"pnpu"` | Both | `"pnpu"` (default) or `"qnn"`. Specify `backend="qnn"` explicitly when loading QNN models; any other value raises `InputError`. |
-| `model_file` | `str \| PathLike \| None` | `None` | PNPU | Explicit path to the encrypted LM `.pnpu` file (`general.architecture == "qwen3vl"`). When set, `model_dir` may be omitted. Plaintext files are rejected. |
+| `model_file` | `str \| PathLike \| None` | `None` | PNPU | Path to the encrypted LM `.pnpu` file (`general.architecture == "qwen3vl"`). Required for PNPU; `model_dir` is used by QNN only. Plaintext files are rejected. |
 | `mmproj_file` | `str \| PathLike \| None` | `None` | PNPU | Optional path to the matching encrypted multimodal projector `.pnpu` file (`general.architecture == "clip"`). Omit for text-only inference. |
 | `context_length` | `int \| "auto"` | `"auto"` (`8192`) | PNPU | Context capacity in tokens (`512 .. train_ctx`; `"auto"` defaults to `8192`). |
 | `kv_cache_type` | `str` | `"auto"` (`"q8_0"`) | PNPU | KV cache storage precision: `"auto"` (resolves to `"q8_0"`), `"f16"`, or `"q8_0"`. |

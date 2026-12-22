@@ -47,9 +47,9 @@ def _on_sigterm(_signum: int, _frame: object) -> None:
 def main() -> None:
     signal.signal(signal.SIGTERM, _on_sigterm)
     parser = argparse.ArgumentParser(description="Pandora Qwen3-VL-4B OpenAI server")
-    parser.add_argument("--model-dir", default=None, help="Path to Qwen3-VL-4B model directory (default: models unless --model-file is set)")
+    parser.add_argument("--model-dir", default=None, help="Path to Qwen3-VL-4B model directory (QNN backend only; default: models)")
     parser.add_argument("--backend", choices=["pnpu", "qnn"], default="pnpu", help="Inference backend (pnpu or qnn; default: pnpu)")
-    parser.add_argument("--model-file", default=None, help="Explicit encrypted .pnpu model file path (pnpu backend)")
+    parser.add_argument("--model-file", default=None, help="Path to encrypted LM .pnpu file (required when --backend pnpu)")
     parser.add_argument("--mmproj-file", default=None, help="Explicit encrypted .pnpu mmproj file path (pnpu backend)")
     parser.add_argument("--context-length", type=_parse_context_length, default="auto", help="Context length ('auto' or int >= 512)")
     parser.add_argument("--kv-cache-type", choices=["auto", "f16", "q8_0"], default="auto", help="KV cache precision ('auto' -> 'q8_0', pnpu backend)")
@@ -86,9 +86,17 @@ def main() -> None:
     if args.max_tokens < 0:
         parser.error("--max-tokens must be >= 0")
 
-    model_dir = args.model_dir
-    if model_dir is None and args.model_file is None:
-        model_dir = "models"
+    if args.backend == "pnpu":
+        if not args.model_file:
+            parser.error(
+                "--model-file is required when --backend pnpu "
+                "(e.g. --model-file models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu "
+                "--mmproj-file models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu); "
+                "for the QNN backend, pass --backend qnn --model-dir models"
+            )
+        model_dir = None
+    else:
+        model_dir = args.model_dir or "models"
 
     runtime = None
     if args.performance_mode is not None or args.device_id != 0:

@@ -47,7 +47,7 @@ All PNPU examples default to **LM `Q4_0` + ViT `Q8_0`**. Tested `.pnpu` variants
 For a private model, run `hf auth login` first. Download the recommended pair (**LM `Q4_0` + ViT `Q8_0`**) into `models/targets/pnpu/`:
 
 ```bash
-hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "models.json" \
+hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models \
   --include "targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu" \
   --include "targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu"
 ```
@@ -69,7 +69,10 @@ Three complementary Web Demos are included (see [demo/README.md](demo/README.md)
 
 1. **OpenAI API & Chat Web UI** (offline text, image, and uploaded video Q&A with `VIDEO_OPTIONS` controls):
    ```bash
-   sh openai/start.sh --model-dir models --port 7860
+   sh openai/start.sh --backend pnpu \
+     --model-file models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu \
+     --mmproj-file models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu \
+     --port 7860
    ```
 2. **GStreamer Streaming VLM Web Demo** (real-time 1–4 stream NV12 video understanding with TDMA staggered Sync Delay, live prompt switching, and subtitled RTSP output for VLC / ffplay):
    ```bash

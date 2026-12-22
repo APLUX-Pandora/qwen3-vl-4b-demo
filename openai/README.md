@@ -112,7 +112,10 @@ Direct HTTP API requests that omit sampling fields use the universal Pandora LM 
 Start the server with an API key of your choice in a file:
 
 ```bash
-sh openai/start.sh --model-dir models --api-key-file <key-file>
+sh openai/start.sh --backend pnpu \
+  --model-file models/targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu \
+  --api-key-file <key-file>
 ```
 
 Copy `run/tls/cert.pem` from the device to the other machine, then run any example there:
@@ -129,8 +132,8 @@ python openai/examples/python/01_text_chat.py
 | Flag | Default | Backend | Description |
 | --- | --- | --- | --- |
 | `--backend` | `pnpu` | Both | Backend selection (`pnpu` or `qnn`) |
-| `--model-dir` | `models` | QNN / `models.json` | Model directory (optional when `--model-file` is set) |
-| `--model-file` | `None` | PNPU | Explicit encrypted LM `.pnpu` file path |
+| `--model-dir` | `models` | QNN | Model directory (QNN backend only) |
+| `--model-file` | `None` | PNPU | Path to encrypted LM `.pnpu` file (required when `--backend pnpu`) |
 | `--mmproj-file` | `None` | PNPU | Optional encrypted multimodal projector `.pnpu` file path |
 | `--context-length` | `auto` (`8192`) | PNPU | Context capacity (`auto` → `8192`, or integer `>= 512`) |
 | `--kv-cache-type` | `auto` (`q8_0`) | PNPU | KV cache precision (`auto` → `q8_0`, `f16`, or `q8_0`) |

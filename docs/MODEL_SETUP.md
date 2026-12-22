@@ -32,7 +32,7 @@ All bundled examples and `models.json` default to **LM `Q4_0` + ViT `Q8_0`**. Al
 
 #### Loading modes
 
-- **Manifest (`models.json`)**: When `models/` contains `models.json` and `targets/pnpu/` (`Q4_0 + Q8_0`), call `LanguageModel.from_pretrained("models")` (defaults to `backend="pnpu"`) or `LanguageModel.from_pretrained("models", backend="pnpu")`.
+- **PNPU direct file paths (no `models.json` required)**: PNPU packages are self-contained and do not rely on `models.json` or `--model-dir` (which are used by the QNN backend).
 - **Explicit paths**: Pass `backend="pnpu"`, `model_file="models/targets/pnpu/..."`, and `mmproj_file="models/targets/pnpu/..."` directly to `LanguageModel.from_pretrained(...)` or `openai/start.sh` to select any variant (omit `mmproj_file` for text-only inference).
 
 ### QNN backend
@@ -53,13 +53,13 @@ Pick the folder for your device's SoC (`/sys/devices/soc0/soc_id`):
 From the Demo root, in the activated environment, run `hf auth login` first if the repository is private:
 
 ```bash
-# Recommended pair (LM Q4_0 + ViT Q8_0) + manifest
-hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "models.json" \
+# Recommended pair (LM Q4_0 + ViT Q8_0)
+hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models \
   --include "targets/pnpu/Qwen3-VL-4B-Instruct-Q4_0.pnpu" \
   --include "targets/pnpu/mmproj-Qwen3-VL-4B-Instruct-Q8_0.pnpu"
 
 # Download all 5 PNPU variants
-hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "models.json" --include "targets/pnpu/*"
+hf download APLUX-Pandora/Qwen3-VL-4B --local-dir models --include "targets/pnpu/*"
 ```
 
 ### QNN backend
