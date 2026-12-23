@@ -205,7 +205,7 @@ class GenerationStream:
     """Managed streaming iterator returned by LanguageModel.generate_stream()."""
 
     def __init__(self, model: "LanguageModel", req_handle: ctypes.c_void_p,
-                 delta_queue: "queue.Queue[str | None]", cb_ref: Any) -> None:
+                 delta_queue: "queue.Queue[dict[str, Any] | None]", cb_ref: Any) -> None:
         self._model = model
         self._req: ctypes.c_void_p | None = req_handle
         self._queue = delta_queue
@@ -286,29 +286,25 @@ class GenerationStream:
             item = self._queue.get()
             if item is None:
                 break
-            if isinstance(item, dict):
-                ev_type = item.get("type")
-                if ev_type == "text_delta":
-                    delta = item.get("delta", "")
-                    if delta:
-                        self._text += delta
-                        yield GenerationUpdate(delta=delta, text=self._text, finish_reason=None)
-                elif ev_type == "tool_call_delta":
-                    tc_delta = {
-                        "index": item.get("index", 0),
-                        "id": item.get("id", ""),
-                        "name": item.get("name", ""),
-                        "arguments": item.get("arguments", ""),
-                    }
-                    yield GenerationUpdate(
-                        delta="",
-                        text=self._text,
-                        tool_call_deltas=(_freeze(tc_delta),),
-                        finish_reason=None,
-                    )
-            else:
-                self._text += item
-                yield GenerationUpdate(delta=item, text=self._text, finish_reason=None)
+            ev_type = item.get("type")
+            if ev_type == "text_delta":
+                delta = item.get("delta", "")
+                if delta:
+                    self._text += delta
+                    yield GenerationUpdate(delta=delta, text=self._text, finish_reason=None)
+            elif ev_type == "tool_call_delta":
+                tc_delta = {
+                    "index": item.get("index", 0),
+                    "id": item.get("id", ""),
+                    "name": item.get("name", ""),
+                    "arguments": item.get("arguments", ""),
+                }
+                yield GenerationUpdate(
+                    delta="",
+                    text=self._text,
+                    tool_call_deltas=(_freeze(tc_delta),),
+                    finish_reason=None,
+                )
         self._finish()
         if self._result is None:
             if self._error is not None:
@@ -684,7 +680,7 @@ class LanguageModel:
             response_format=response_format,
         )
 
-        delta_q: queue.Queue[Any] = queue.Queue()
+        delta_q: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
         def _on_event(raw_ptr: bytes, size: int, _ud: int) -> int:
             if size > 0 and raw_ptr:

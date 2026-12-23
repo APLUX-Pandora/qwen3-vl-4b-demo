@@ -32,8 +32,8 @@
 | `system-prompt` | string | `""` | UTF-8 | Live | Optional system prompt |
 | `max-new-tokens` | uint | `96` | `1–1024` | Live | Maximum generated tokens per trigger |
 | `do-sample` | boolean | `true` | `true`/`false` | Live | Enable sampling (defaults to official Qwen3-VL-4B VL recommended profile; unlike the SDK/HTTP API which default to greedy when omitted) |
-| `temperature` | double | `0.7` | `0.0–10.0` | Live | Sampling temperature when `do-sample=true` (official VL recommended: `0.7`) |
-| `top-p` | double | `0.8` | `0.0–1.0` | Live | Nucleus sampling `top-p` when `do-sample=true` (official VL recommended: `0.8`) |
+| `temperature` | double | `0.7` | `0.01–10.0` | Live | Sampling temperature when `do-sample=true` (`>0`; official VL recommended: `0.7`) |
+| `top-p` | double | `0.8` | `0.01–1.0` | Live | Nucleus sampling `top-p` when `do-sample=true` (`>0`; official VL recommended: `0.8`) |
 | `top-k` | int | `20` | `0–100000` | Live | Top-k sampling when `do-sample=true` (`0`=disabled; official VL recommended: `20`) |
 | `repetition-penalty` | double | `1.0` | `0.01–10.0` | Live | Repetition penalty (`>0`; official VL recommended: `1.0`) |
 | `presence-penalty` | double | `1.5` | `-2.0–2.0` | Live | Presence penalty in `[-2.0, 2.0]` to prevent repetition (official VL recommended: `1.5`) |
