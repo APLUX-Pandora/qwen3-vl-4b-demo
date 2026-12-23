@@ -99,6 +99,8 @@ By default, the Web UI automatically switches between the official Qwen3-VL-4B V
 
 ## Sampling defaults & recommended parameters
 
+When serving the PNPU backend, `/v1/chat/completions`, `/v1/responses`, and the Web UI sampling panel also expose `prefill_error_threshold` (integer percentage `0`–`99`, `0` = off, SDK default `12`, dynamically applied per request with zero reload; omitted resets to `12`; rejected with HTTP `400 unsupported_parameter` when serving `--backend qnn`).
+
 Direct HTTP API requests that omit sampling fields use the universal Pandora LM greedy defaults (`do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, unlimited output length). For recommended generation quality and repetition avoidance, pass the official Qwen3-VL-4B sampling parameters explicitly (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`; for `/v1/chat/completions` and `/v1/responses`, pass `top_k` and `repetition_penalty` in the JSON body / `extra_body`):
 
 | Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |

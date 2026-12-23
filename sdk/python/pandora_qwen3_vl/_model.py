@@ -137,6 +137,7 @@ def _build_request_dict(
     presence_penalty: float | None = None,
     frequency_penalty: float | None = None,
     seed: int | None = None,
+    prefill_error_threshold: int | None = None,
     thinking: bool = False,
     return_audio: bool = False,
     video_options: Mapping[str, Any] | None = None,
@@ -179,6 +180,10 @@ def _build_request_dict(
         payload["frequency_penalty"] = frequency_penalty
     if seed is not None:
         payload["seed"] = seed
+    if prefill_error_threshold is not None:
+        if type(prefill_error_threshold) is not int or prefill_error_threshold < 0 or prefill_error_threshold > 99:
+            raise InputError("prefill_error_threshold must be an integer between 0 and 99")
+        payload["prefill_error_threshold"] = prefill_error_threshold
     if video_options is not None:
         payload["video_options"] = dict(video_options)
     if tools is not None:
@@ -437,6 +442,7 @@ class LanguageModel:
                     ctypes.byref(h),
                 )
         raise_for_status(st, last_error(self._lib))
+        self._backend = backend
         self._handle: ctypes.c_void_p | None = h
         self._closed = False
         self._caches_lock = threading.Lock()
@@ -634,6 +640,7 @@ class LanguageModel:
         presence_penalty: float | None = None,
         frequency_penalty: float | None = None,
         seed: int | None = None,
+        prefill_error_threshold: int | None = None,
         thinking: bool = False,
         return_audio: bool = False,
         past_key_values: DynamicCache | None = None,
@@ -650,6 +657,12 @@ class LanguageModel:
                 raise InputError("past_key_values must be a DynamicCache or None")
             cache_h = past_key_values._bind(self)
 
+        if prefill_error_threshold is not None:
+            if self._backend != "pnpu":
+                raise UnsupportedFeatureError("prefill_error_threshold is only supported by the PNPU backend")
+            if type(prefill_error_threshold) is not int or prefill_error_threshold < 0 or prefill_error_threshold > 99:
+                raise InputError("prefill_error_threshold must be an integer between 0 and 99")
+
         payload = _build_request_dict(
             messages,
             max_new_tokens=max_new_tokens,
@@ -661,6 +674,7 @@ class LanguageModel:
             presence_penalty=presence_penalty,
             frequency_penalty=frequency_penalty,
             seed=seed,
+            prefill_error_threshold=prefill_error_threshold,
             thinking=thinking,
             return_audio=return_audio,
             video_options=video_options,
@@ -707,6 +721,7 @@ class LanguageModel:
         presence_penalty: float | None = None,
         frequency_penalty: float | None = None,
         seed: int | None = None,
+        prefill_error_threshold: int | None = None,
         thinking: bool = False,
         return_audio: bool = False,
         past_key_values: DynamicCache | None = None,
@@ -727,6 +742,7 @@ class LanguageModel:
             presence_penalty=presence_penalty,
             frequency_penalty=frequency_penalty,
             seed=seed,
+            prefill_error_threshold=prefill_error_threshold,
             thinking=thinking,
             return_audio=return_audio,
             past_key_values=past_key_values,

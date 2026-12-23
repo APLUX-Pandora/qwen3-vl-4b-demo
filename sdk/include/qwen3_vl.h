@@ -109,7 +109,8 @@ QWEN3_VL_API qwen3_vl_status_t qwen3_vl_cache_load(qwen3_vl_model_t* model,
  *     "repetition_penalty": 1.0,
  *     "presence_penalty": 0.0,
  *     "frequency_penalty": 0.0,
- *     "seed": 42
+ *     "seed": 42,
+ *     "prefill_error_threshold": 12
  *   }
  */
 QWEN3_VL_API qwen3_vl_status_t qwen3_vl_request_submit(qwen3_vl_model_t* model,

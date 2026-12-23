@@ -100,8 +100,8 @@ LanguageModel.from_pretrained(
 
 ### Generation parameters
 
-- **SDK defaults (when omitted or `None`)**: Universal Pandora LM greedy defaults — `do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, `frequency_penalty=0.0`, `seed=42`, unlimited output length (`max_new_tokens=None`).
-- **Supported parameters**: `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `max_new_tokens`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`.
+- **SDK defaults (when omitted or `None`)**: Universal Pandora LM greedy defaults — `do_sample=False`, `temperature=1.0`, `top_p=1.0`, `top_k=0`, `repetition_penalty=1.0`, `presence_penalty=0.0`, `frequency_penalty=0.0`, `seed=42`, `prefill_error_threshold=12` (PNPU only; `0..99`, `0` = off), unlimited output length (`max_new_tokens=None`).
+- **Supported parameters**: `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `prefill_error_threshold` (PNPU), `max_new_tokens`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`.
 - **Official Qwen3-VL-4B recommended sampling** (source: `Qwen/Qwen3-VL-4B-Instruct` `README.md` Generation Hyperparameters + `generation_config.json`, recorded in `models.json` `recommended_generation`): Pass the matching profile explicitly for best generation quality and repetition avoidance (OpenAI Web UI automatically switches between VL and Text-only presets per session modality; bundled examples pass VL for image/video and Text-only for text-only sessions; GStreamer plugin/demos default to VL):
 
 | Profile | `do_sample` | `temperature` | `top_p` | `top_k` | `repetition_penalty` | `presence_penalty` |
@@ -109,6 +109,8 @@ LanguageModel.from_pretrained(
 | SDK default (omitted) | `False` (greedy) | `1.0` | `1.0` | `0` | `1.0` | `0.0` |
 | Vision-Language (VL, Demo default) | `True` | `0.7` | `0.8` | `20` | `1.0` | `1.5` |
 | Text-only | `True` | `1.0` | `1.0` | `40` | `1.0` | `2.0` |
+
+- **PNPU `prefill_error_threshold` (`int | None`, default `12`, range `0..99`)**: Placed alongside sampling parameters in `generate()` / `generate_stream()`. Controls the adaptive W8A16 2-slice residual quantization L1 relative error threshold (%) during Hexagon prefill (`0` = off / pure single-pass W8A8; lower `1..99` = stricter accuracy recovery, higher = faster). Applied dynamically per request with zero model reload and stateless reset (omitted/`None` resets to `12`); works with both greedy (`do_sample=False`) and sampling; reported in `GenerationResult.statistics["prefill_error_threshold"]`. Passing a non-`None` value on `backend="qnn"` raises `UnsupportedFeatureError`.
 
 ### System prompt
 
