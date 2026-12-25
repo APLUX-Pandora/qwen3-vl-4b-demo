@@ -144,9 +144,10 @@ python openai/examples/python/01_text_chat.py
 | `--performance-mode` | `None` | Both | Hardware performance mode (`burst`, `balanced`, `power_saver`, etc.) |
 | `--device-id` | `0` | Both | NPU / Hexagon HTP device index |
 | `--max-concurrency` | `1` | Both | Number of concurrent KV slots |
+| `--load-threads` | `3` | PNPU | Parallel initialization thread count when `--async-init` is enabled (positive integer) |
 
 
-- **`--async-init` / `--no-async-init`** (default: on): Passes `async_init=True` by default when opening the model to accelerate multi-shard NPU context initialization on supported SoCs; pass `--no-async-init` to disable.
+- **`--async-init` / `--no-async-init`** (default: on): Passes `async_init=True` (with `--load-threads 3` by default on PNPU) when opening the model to accelerate parallel NPU context initialization; pass `--no-async-init` to fall back to 1-thread serial initialization.
 - **System prompt**: The default system prompt is `""` (empty string). Supply a leading `system` / `developer` message (Chat Completions) or `instructions` (Responses API) on the first turn to customize it; template control tokens are rejected with `HTTP 400`.
 
 ## Limits

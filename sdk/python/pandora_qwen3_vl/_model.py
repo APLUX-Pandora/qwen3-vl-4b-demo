@@ -364,6 +364,7 @@ class LanguageModel:
         runtime: Any = None,
         max_concurrency: int = 1,
         async_init: bool = True,
+        load_threads: int = 3,
         video_decode_workers: int | None = None,
     ) -> None:
         from ._runtime import Runtime
@@ -375,6 +376,8 @@ class LanguageModel:
             raise InputError("max_concurrency must be a positive integer")
         if not isinstance(async_init, bool):
             raise InputError("async_init must be a bool")
+        if isinstance(load_threads, bool) or not isinstance(load_threads, int) or load_threads < 1:
+            raise InputError("load_threads must be a positive integer")
         if isinstance(context_length, str):
             if context_length != "auto":
                 raise InputError("context_length must be 'auto' or an integer >= 512")
@@ -404,6 +407,7 @@ class LanguageModel:
             "backend": backend,
             "max_concurrency": max_concurrency,
             "async_init": async_init,
+            "load_threads": load_threads,
             "context_length": context_length,
             "kv_cache_type": kv_cache_type,
         }
@@ -466,6 +470,7 @@ class LanguageModel:
         runtime: Any = None,
         max_concurrency: int = 1,
         async_init: bool = True,
+        load_threads: int = 3,
         video_decode_workers: int | None = None,
     ) -> "LanguageModel":
         return cls(
@@ -480,6 +485,7 @@ class LanguageModel:
             runtime=runtime,
             max_concurrency=max_concurrency,
             async_init=async_init,
+            load_threads=load_threads,
             video_decode_workers=video_decode_workers,
         )
 

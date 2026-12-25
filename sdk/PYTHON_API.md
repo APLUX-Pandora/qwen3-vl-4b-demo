@@ -67,11 +67,12 @@ LanguageModel.from_pretrained(
     runtime=None,
     max_concurrency=1,
     async_init=True,
+    load_threads=3,
     video_decode_workers=None,
 )
 ```
 
-- `LanguageModel.from_pretrained(...)`: Loads the model via the PNPU backend (`backend="pnpu"`, explicit `model_file`, optional `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`) or QNN backend (`backend="qnn"`, `model_dir`), with optional `Runtime`, `max_concurrency` (`1..64`), `async_init`, and `video_decode_workers` (default `min(2, max_concurrency)`).
+- `LanguageModel.from_pretrained(...)`: Loads the model via the PNPU backend (`backend="pnpu"`, explicit `model_file`, optional `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`) or QNN backend (`backend="qnn"`, `model_dir`), with optional `Runtime`, `max_concurrency` (`1..64`), `async_init` (default `True`), `load_threads` (default `3`, positive integer, effective on PNPU when `async_init=True`), and `video_decode_workers` (default `min(2, max_concurrency)`).
 - `model.generate(messages, ...)` / `model.generate_stream(messages, ...)`: Synchronous and streaming text/image/video generation.
 - `model.inspect_video(path) -> dict`: Fast container probe (`<20 ms`, no pixel decode) returning `format`, `codec`, `width`, `height`, `fps`, `duration_s`, `frame_count`, `has_audio`, `size_bytes`, `keyframes`.
 - `model.preprocess_video(path, *, video_options=None, include_frames=False) -> VideoPreprocessResult`: Native video planning and decoding without running ViT/LM, returning `frame_indices`, `frame_timestamps_s`, `frame_count`, `visual_units`, `estimated_video_tokens`, `statistics`, and (when `include_frames=True`) RGB8 `numpy.ndarray` frames sized to the matched aspect-ratio bucket (`448×448`, `512×384`, `384×512`, `576×320`, or `320×576`).
@@ -92,11 +93,13 @@ LanguageModel.from_pretrained(
 | `kv_cache_type` | `str` | `"auto"` (`"q8_0"`) | PNPU | KV cache storage precision: `"auto"` (resolves to `"q8_0"`), `"f16"`, or `"q8_0"`. |
 | `max_image_tokens` | `int \| "auto"` | `"auto"` (`1024`) | PNPU | Per-image visual token cap (`64 .. 4096`; `"auto"` defaults to `1024`). |
 | `max_video_tokens` | `int \| "auto"` | `"auto"` (`1500`) | PNPU | Total visual token budget per video (`128 .. 4096` and `<= context_length - 512`; drives Qwen3-VL `smart_resize` at `max_pixels = max_video_tokens * 2048` with `T=2` temporal merging and Mixed Batch prefill). |
+| `async_init` | `bool` | `True` | Both | Enable parallel/async model initialization (`False` falls back to 1-thread serial initialization). |
+| `load_threads` | `int` | `3` | PNPU | Parallel initialization thread count (positive integer; effective when `async_init=True`, falls back to `1` when `async_init=False`). |
 
 - **Cross-backend guardrails**: Incompatible parameters are rejected strictly with `UnsupportedFeatureError` (never silently ignored):
   - **PNPU backend** rejects `Runtime(qnn=QnnOptions(...))`. Request-level `generate()` and `video_options` are 100% identical across both backends (text, images, offline video `inspect_video()` / `preprocess_video()` / `count_tokens()`).
   - **QNN backend** rejects explicit `model_file`, `mmproj_file`, `context_length`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`, and `Runtime(pnpu=PnpuOptions(...))`.
-- **Capabilities & auto-managed settings**: Under PNPU, `model.capabilities` reports `backend="pnpu"`, `model_format="pnpu"`, `inputs` (`("text", "image", "video")` when `mmproj_file` is loaded), `video_preprocessing`, `context_capacity`, `context_usable_tokens`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`, `htp_sessions`, `lms_authorized=True`, and `max_concurrency`. Low-level NPU execution, memory, and batching settings are managed automatically by the SDK.
+- **Capabilities & auto-managed settings**: Under PNPU, `model.capabilities` reports `backend="pnpu"`, `model_format="pnpu"`, `inputs` (`("text", "image", "video")` when `mmproj_file` is loaded), `video_preprocessing`, `context_capacity`, `context_usable_tokens`, `kv_cache_type`, `max_image_tokens`, `max_video_tokens`, `htp_sessions`, `lms_authorized=True`, `async_init`, `load_threads`, and `max_concurrency`. Low-level NPU execution, memory, and batching settings are managed automatically by the SDK.
 
 ### Generation parameters
 

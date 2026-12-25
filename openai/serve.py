@@ -74,7 +74,13 @@ def main() -> None:
         "--async-init",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Enable async Genie model initialization (default: enabled; use --no-async-init to disable)",
+        help="Enable parallel/async model initialization (default: enabled; use --no-async-init to disable)",
+    )
+    parser.add_argument(
+        "--load-threads",
+        type=int,
+        default=3,
+        help="Parallel initialization thread count when --async-init is enabled (default: 3, positive integer, pnpu backend)",
     )
     parser.add_argument("--video-decode-workers", type=int, default=None)
     parser.add_argument("--max-tokens", type=int, default=0, help="Web UI max output tokens (0 = unlimited)")
@@ -85,6 +91,8 @@ def main() -> None:
 
     if args.max_tokens < 0:
         parser.error("--max-tokens must be >= 0")
+    if args.load_threads < 1:
+        parser.error("--load-threads must be a positive integer")
 
     if args.backend == "pnpu":
         if not args.model_file:
@@ -121,6 +129,7 @@ def main() -> None:
             runtime=runtime,
             max_concurrency=args.max_concurrency,
             async_init=args.async_init,
+            load_threads=args.load_threads,
             video_decode_workers=args.video_decode_workers,
         ) as model:
             inputs = set(model.capabilities.get("inputs", ()))
